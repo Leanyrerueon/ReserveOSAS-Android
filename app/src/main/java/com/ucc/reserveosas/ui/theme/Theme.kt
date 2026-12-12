@@ -1,6 +1,5 @@
 package com.ucc.reserveosas.ui.theme
 
-import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -9,35 +8,37 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+private val LightColorScheme = lightColorScheme(
+    primary = UccGreen,
+    onPrimary = Color.White,
+    primaryContainer = UccGreenContainer,
+    onPrimaryContainer = UccOnGreenContainer,
+    secondary = UccSage,
+    onSecondary = Color.White,
+    background = UccCream,
+    onBackground = Color(0xFF1B1C19),
+    surface = UccSurface,
+    onSurface = Color(0xFF1B1C19),
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+private val DarkColorScheme = darkColorScheme(
+    primary = UccGreenLight,
+    onPrimary = Color(0xFF00382A),
+    primaryContainer = UccDarkGreenContainer,
+    onPrimaryContainer = UccGreenContainer,
+    secondary = Color(0xFFB5CCC0),
+    background = UccDarkBackground,
+    surface = UccDarkSurface,
 )
 
 @Composable
 fun ReserveOSASTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
+    // Off: the app uses the website's green and cream instead of the phone's wallpaper colours.
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {
@@ -45,7 +46,6 @@ fun ReserveOSASTheme(
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-
         darkTheme -> DarkColorScheme
         else -> LightColorScheme
     }

@@ -2,10 +2,15 @@ package com.ucc.reserveosas.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val Purple80 = Color(0xFFD0BCFF)
-val PurpleGrey80 = Color(0xFFCCC2DC)
-val Pink80 = Color(0xFFEFB8C8)
+// Brand colours from the website (public/manifest.json): deep green and cream.
+val UccGreen = Color(0xFF16332A)
+val UccGreenLight = Color(0xFF9FD3BD)
+val UccGreenContainer = Color(0xFFD3E8DD)
+val UccOnGreenContainer = Color(0xFF0B1F18)
+val UccCream = Color(0xFFF8F4EA)
+val UccSurface = Color(0xFFFFFDF8)
+val UccSage = Color(0xFF4E6359)
 
-val Purple40 = Color(0xFF6650a4)
-val PurpleGrey40 = Color(0xFF625b71)
-val Pink40 = Color(0xFF7D5260)
+val UccDarkBackground = Color(0xFF101512)
+val UccDarkSurface = Color(0xFF18201C)
+val UccDarkGreenContainer = Color(0xFF24483B)
