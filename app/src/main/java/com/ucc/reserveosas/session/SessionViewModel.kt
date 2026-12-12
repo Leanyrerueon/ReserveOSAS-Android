@@ -63,7 +63,18 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     private var lastRefresh = 0L
 
     init {
+        // Any screen's call that finds the token dead (401) brings the app back to sign-in.
+        Api.onSessionEnded = { message ->
+            viewModelScope.launch {
+                if (_state.value !is SessionState.SignedOut) endSession(message)
+            }
+        }
         viewModelScope.launch { restore() }
+    }
+
+    override fun onCleared() {
+        Api.onSessionEnded = null
+        super.onCleared()
     }
 
     /** App start: use the saved token if there is one, and check it with GET me. */
