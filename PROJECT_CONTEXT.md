@@ -1,0 +1,125 @@
+# ReserveOSAS: project context
+
+Read this first. It describes the whole project (website + Android app), what is already done,
+how the team works, and what comes next. Keep it up to date when something here changes.
+
+## What ReserveOSAS is
+
+A system for the University (UCC) Office of Student Affairs and Services (OSAS) to receive, review and
+approve student activity requests:
+
+1. A requester files an activity request (date, venue, details) with scanned PDF documents.
+2. OSAS checks each document, then **pre-approves** or declines it.
+3. The requester prints the request form, gets it wet-signed, and uploads the scan.
+4. OSAS accepts the scan: the activity is **approved** and gets a **QR code**.
+5. Guards scan the QR code at the venue to check the activity is authorized.
+
+Also: reschedule requests, cancellations, drafts, notifications, notices, holidays/closed dates,
+reports, and a Super Admin area (users, campuses, venues, activity types, settings, audit log).
+
+- **SE1** (done): the website, PHP/MySQL.
+- **SE2** (now): the Android app, built in Android Studio, covering **all roles with full parity**.
+
+## Repositories and folders
+
+| What | GitHub | Folder on the lead's PC |
+| --- | --- | --- |
+| Website + API (PHP) | https://github.com/Leanyrerueon/ReserveOSAS-Website | `C:\xampp\htdocs\ReserveOSAS` (code in `htdocs\`) |
+| Android app (Kotlin) | ReserveOSAS-Android (this repository) | `C:\Users\Lean\OneDrive\Desktop\KOTLIN\ReserveOSAS-Android` |
+
+The API contract is **`htdocs/docs/API.md` in the website repository**. It is the single source of
+truth for endpoints, fields and errors. Don't copy it here; link to it. If the app needs something
+the API doesn't offer, change the website repository (and API.md) first.
+
+## Live system
+
+| | Address |
+| --- | --- |
+| Website | https://bscs-projects.com/ucc-reserveosas/ (the app itself is under `/public/`) |
+| API base URL | `https://bscs-projects.com/ucc-reserveosas/public/api/v1/` |
+| Health check | `GET` the base URL: `"ready": true` means the API is up |
+
+Hosting: the class's shared Hostinger account, site in a sub-folder (`ucc-reserveosas`).
+Deployed by FTP (WinSCP). The old InfinityFree site redirects everything to Hostinger.
+
+## Android app: decisions and setup
+
+- **Language:** Kotlin. **UI:** Jetpack Compose. **IDE:** Android Studio.
+- **Package:** `com.ucc.reserveosas`. **Min SDK:** 26 (Android 8.0). Build files: Kotlin DSL.
+- **Networking:** Retrofit 3.0.0 + Gson converter, OkHttp 4.12.0 (versions in `gradle/libs.versions.toml`).
+- `app/src/main/java/com/ucc/reserveosas/ReserveApi.kt`: the API client (`Api.service`), the
+  `ApiResult<T>` wrapper, and the sign-in token added as `Authorization: Bearer <token>`.
+- `MainActivity.kt`: currently a **temporary API test screen** (sign in → shows who is signed in).
+  Tested on a real phone against the live API: works.
+- Setup guide for team members (GitHub, Android Studio, emulator/phone, first run):
+  https://claude.ai/artifact/Rq2HQb6Fg9DNcvXduPwhBc
+
+### Build gotcha (already fixed, keep it)
+
+`gradle.properties` has `org.gradle.java.installations.auto-detect=false`. Without it Gradle picked
+the Java runtime inside VS Code's Java extension, which has no `jlink`, and the build failed with
+"jlink executable ... does not exist". If a member still gets that error: remove a `JAVA_HOME`
+that points into `.vscode\extensions`, restart Android Studio, run `.\gradlew --stop`, sync again.
+
+## How the API works (summary; details in API.md)
+
+- **Sign-in:** `POST auth/login` `{email, password, device_name}` returns a `token` (30 days).
+  Send it on every call as `Authorization: Bearer <token>`. `POST auth/logout` ends it.
+  `POST auth/change-password` returns a **new** token and signs out other devices.
+- **Every answer:** `{"ok": true, "data": {...}}` or `{"ok": false, "error": {"code", "message"}}`.
+  Show `error.message` to the user as is (same wording as the website).
+- **Status codes:** 401 sign in again · 403 not allowed / email not verified / must change password ·
+  404 not found (or not yours) · 409 status changed meanwhile, refresh · 422 invalid input ·
+  429 too many tries · 503 API not ready.
+- **Uploads** (requests, signed form, drafts, profile photo) are `multipart/form-data`;
+  PDFs go in `documents[<key>]`, keys from `GET form-options`.
+- **Permissions:** `GET requests/show` returns `permissions` (cancel, resubmit, reschedule,
+  upload_signed_form, and OSAS actions): use them to show or hide buttons.
+- **No push notifications yet:** read `unread_notifications` / `unread_notices` from `GET me`
+  when the app opens or resumes.
+
+## Roles
+
+| Role key | Shown as | Can do |
+| --- | --- | --- |
+| `student_rep`, `organizer`, `institutional` | Requester | file, track, reschedule, cancel, resubmit their own requests |
+| `faculty_adviser` | Faculty Adviser | same as requesters, plus view and endorse requests that name them |
+| `osas_staff` | Admin (OSAS) | review queue and every review action, own campus only |
+| `osas_admin` | Super Admin | everything, every campus, plus the admin pages |
+
+## Screen plan
+
+| # | Screen | Who | Main endpoints | Status |
+| --- | --- | --- | --- | --- |
+| 0 | API test screen | dev | `auth/login`, `me` | done (to be replaced) |
+| 1 | Sign in, stay signed in (DataStore), change password, home by role | everyone | `auth/*`, `me` | **next** |
+| 2 | My requests list and details | requesters, advisers | `requests`, `requests/show`, `documents/download` | |
+| 3 | New request with PDFs, drafts | requesters | `form-options`, `requests`, `drafts` | |
+| 4 | Signed form upload, reschedule, cancel, resubmit | requesters | `requests/signed-form`, `reschedules`, `requests/cancel`, `requests/resubmit` | |
+| 5 | Notifications (with recycle bin) and notices | everyone | `notifications/*`, `notices` | |
+| 6 | QR scanner | guards, OSAS | `qr/verify` (no sign-in) | |
+| 7 | Review queue and actions | OSAS staff | `review/*` | |
+| 8 | Reports, Super Admin pages | OSAS, Super Admin | `reports`, `admin/*` | |
+| 9 | Calendar, profile | everyone | `calendar/events`, `profile/*` | |
+| 10 | Push notifications (FCM) | everyone | needs a Firebase project first | later |
+
+## Team workflow
+
+- **Git identity:** commits are made by the user in their own terminal (VS Code / Android Studio)
+  under their own GitHub account. The assistant edits files but does not commit or push, and
+  commit messages carry **no** "Co-Authored-By" or session lines.
+- Branches per feature (`feature/<screen>`), merged into `main` through pull requests.
+- **Never commit:** `local.properties`, `build/`, `.gradle/`, `.kotlin/`, `.idea/`, keystores
+  (`*.jks`, `*.keystore`) and their passwords, real account emails or passwords,
+  `google-services.json`. The API base URL is not secret.
+- Test with **test accounts** only, typed into the app at run time.
+- On the lead's second PC the assistant has file access but no shell: the user runs git and Gradle.
+
+## Website side: things to know before changing it
+
+- PHP 8.2, no framework; routes in `htdocs/routes/web.php`; API controllers `htdocs/app/controllers/Api*.php`.
+- Many API actions reuse the website's own form actions through `WebFlow::redirect()` /
+  `ApiBridge`, so the website and the app always follow the same rules.
+- Hostinger's firewall blocks SQL sent through the web database tool (Adminer); database changes
+  are applied with migration files (`htdocs/database/migrations/`).
+- Website files are uploaded to Hostinger by FTP after each change; there is no automatic deploy.
