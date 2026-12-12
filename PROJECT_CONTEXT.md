@@ -24,7 +24,7 @@ reports, and a Super Admin area (users, campuses, venues, activity types, settin
 
 | What | GitHub | Folder on the lead's PC |
 | --- | --- | --- |
-| Website + API (PHP) | https://github.com/Leanyrerueon/ReserveOSAS-Website | `C:\xampp\htdocs\ReserveOSAS` (code in `htdocs\`) |
+| Website + API (PHP) | https://github.com/Leanyrerueon/ReserveOSAS-Website | `C:\xampp\htdocs\ReserveOSAS-Website` (code in `htdocs\`) |
 | Android app (Kotlin) | ReserveOSAS-Android (this repository) | `C:\Users\Lean\OneDrive\Desktop\KOTLIN\ReserveOSAS-Android` |
 
 The API contract is **`htdocs/docs/API.md` in the website repository**. It is the single source of
@@ -47,10 +47,28 @@ Deployed by FTP (WinSCP). The old InfinityFree site redirects everything to Host
 - **Language:** Kotlin. **UI:** Jetpack Compose. **IDE:** Android Studio.
 - **Package:** `com.ucc.reserveosas`. **Min SDK:** 26 (Android 8.0). Build files: Kotlin DSL.
 - **Networking:** Retrofit 3.0.0 + Gson converter, OkHttp 4.12.0 (versions in `gradle/libs.versions.toml`).
-- `app/src/main/java/com/ucc/reserveosas/ReserveApi.kt`: the API client (`Api.service`), the
-  `ApiResult<T>` wrapper, and the sign-in token added as `Authorization: Bearer <token>`.
-- `MainActivity.kt`: currently a **temporary API test screen** (sign in → shows who is signed in).
-  Tested on a real phone against the live API: works.
+- **Staying signed in:** DataStore Preferences 1.1.7; the token and the last known user are encrypted
+  with an AES-GCM key in the Android Keystore (no extra security library).
+- **Navigation:** for now `MainActivity` picks the screen from `SessionState`. Add Navigation
+  Compose when screen 2 brings list → details.
+- **No icon library:** Material 3 no longer ships the icons; buttons use text ("Show", "Hide").
+- **Theme:** the website's colours (`#16332a` green, `#f8f4ea` cream), dynamic colour off.
+
+### Code layout (`app/src/main/java/com/ucc/reserveosas/`)
+
+| File | What it does |
+| --- | --- |
+| `ReserveApi.kt` | Endpoints (`ReserveApi`), `Api` (base URL, token, OkHttp), `apiCall { … }` → `Outcome.Ok(data)` / `Outcome.Fail(status, code, message)`. `Fail.sessionEnded` = 401 except wrong password → back to sign-in |
+| `model/Models.kt` | JSON classes (field names = JSON keys). Kept by R8 (`keepRules/rules.keep`) |
+| `session/TokenStore.kt` | Saves, loads and clears the encrypted sign-in |
+| `session/SessionViewModel.kt` | Sign in, restore on start (`GET me`), refresh on resume (max every 30 s), change password, sign out |
+| `session/PasswordRules.kt` | Copy of the website's password rules (`AuthController::PASSWORD_RULES`), for the live checklist |
+| `ui/auth/` | Sign-in and change-password screens |
+| `ui/home/` | Home; `HomeMenu.kt` lists what each role sees, with the screen number that builds it |
+| `ui/components/Common.kt` | Password field, button with spinner, message box |
+| `MainActivity.kt` | Chooses the screen from the session state; calls `refresh()` in `onResume` |
+
+Screens call the API only through `apiCall`, and show `Outcome.Fail.message` as is.
 - Setup guide for team members (GitHub, Android Studio, emulator/phone, first run):
   https://claude.ai/artifact/Rq2HQb6Fg9DNcvXduPwhBc
 
@@ -91,9 +109,9 @@ that points into `.vscode\extensions`, restart Android Studio, run `.\gradlew --
 
 | # | Screen | Who | Main endpoints | Status |
 | --- | --- | --- | --- | --- |
-| 0 | API test screen | dev | `auth/login`, `me` | done (to be replaced) |
-| 1 | Sign in, stay signed in (DataStore), change password, home by role | everyone | `auth/*`, `me` | **next** |
-| 2 | My requests list and details | requesters, advisers | `requests`, `requests/show`, `documents/download` | |
+| 0 | API test screen | dev | `auth/login`, `me` | replaced by screen 1 |
+| 1 | Sign in, stay signed in (DataStore), change password, home by role | everyone | `auth/*`, `me` | written, to test on a phone |
+| 2 | My requests list and details | requesters, advisers | `requests`, `requests/show`, `documents/download` | **next** |
 | 3 | New request with PDFs, drafts | requesters | `form-options`, `requests`, `drafts` | |
 | 4 | Signed form upload, reschedule, cancel, resubmit | requesters | `requests/signed-form`, `reschedules`, `requests/cancel`, `requests/resubmit` | |
 | 5 | Notifications (with recycle bin) and notices | everyone | `notifications/*`, `notices` | |

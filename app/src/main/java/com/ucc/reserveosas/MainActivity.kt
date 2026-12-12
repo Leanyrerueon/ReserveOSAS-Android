@@ -2,95 +2,96 @@ package com.ucc.reserveosas
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
-import com.google.gson.Gson
+import com.ucc.reserveosas.session.SessionState
+import com.ucc.reserveosas.session.SessionViewModel
+import com.ucc.reserveosas.ui.auth.ChangePasswordScreen
+import com.ucc.reserveosas.ui.auth.SignInScreen
+import com.ucc.reserveosas.ui.home.HomeScreen
 import com.ucc.reserveosas.ui.theme.ReserveOSASTheme
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private val session: SessionViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             ReserveOSASTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    SignInTest(modifier = Modifier.padding(innerPadding))
-                }
+                ReserveApp(session)
             }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        // No push notifications yet: refresh the user and unread counts whenever the app returns.
+        session.refresh()
+    }
 }
 
-/**
- * Step 4 check: signs in to the live API and shows who is signed in.
- * Temporary: the real sign-in screen replaces it.
- */
+/** Picks the top-level screen from the session state. */
 @Composable
-fun SignInTest(modifier: Modifier = Modifier) {
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var result by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+fun ReserveApp(session: SessionViewModel) {
+    val state by session.state.collectAsState()
 
-    Column(
-        modifier = modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text("ReserveOSAS API test")
-        OutlinedTextField(
-            value = email, onValueChange = { email = it },
-            label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = password, onValueChange = { password = it },
-            label = { Text("Password") }, singleLine = true,
-            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth()
-        )
-        Button(
-            enabled = !busy && email.isNotBlank() && password.isNotBlank(),
-            onClick = {
-                busy = true
-                result = "Signing in..."
-                scope.launch {
-                    result = try {
-                        val res = Api.service.login(LoginBody(email.trim(), password))
-                        if (res.isSuccessful) {
-                            Api.token = res.body()?.data?.token
-                            val me = Api.service.me().body()?.data
-                            "Signed in as ${me?.full_name} (${me?.role_label})"
-                        } else {
-                            // Errors come back as {ok:false, error:{code, message}}.
-                            val err = Gson().fromJson(res.errorBody()?.string(), ApiResult::class.java)?.error
-                            "Error ${res.code()}: ${err?.message ?: "unknown"}"
-                        }
-                    } catch (e: Exception) {
-                        "Could not reach the server: ${e.message}"
-                    } finally {
-                        busy = false
-                    }
-                }
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        when (val s = state) {
+            SessionState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
             }
-        ) { Text("Sign in") }
-        Text(result)
+
+            is SessionState.SignedOut -> SignInScreen(
+                busy = session.busy,
+                error = session.signInError,
+                notice = s.notice,
+                onSignIn = session::signIn,
+            )
+
+            is SessionState.MustChangePassword -> ChangePasswordScreen(
+                forced = true,
+                busy = session.busy,
+                error = session.passwordError,
+                onSubmit = session::changePassword,
+                onCancel = {},
+                onSignOut = session::signOut,
+            )
+
+            is SessionState.SignedIn -> if (session.showChangePassword) {
+                BackHandler { session.closeChangePassword() }
+                ChangePasswordScreen(
+                    forced = false,
+                    busy = session.busy,
+                    error = session.passwordError,
+                    onSubmit = session::changePassword,
+                    onCancel = session::closeChangePassword,
+                    onSignOut = session::signOut,
+                )
+            } else {
+                HomeScreen(
+                    user = s.user,
+                    offline = s.offline,
+                    busy = session.busy,
+                    message = session.homeMessage,
+                    onDismissMessage = session::clearHomeMessage,
+                    onRetry = { session.refresh(force = true) },
+                    onChangePassword = session::openChangePassword,
+                    onSignOut = session::signOut,
+                )
+            }
+        }
     }
 }

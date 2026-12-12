@@ -10,3 +10,6 @@
 #-keepclassmembers class fqcn.of.javascript.interface.for.webview {
 #   public *;
 #}
+# ReserveOSAS: API models are filled by Gson through reflection, so keep their names and fields.
+-keepattributes Signature, *Annotation*
+-keep class com.ucc.reserveosas.model.** { *; }
