@@ -2,6 +2,8 @@
 
 package com.ucc.reserveosas.ui.requests
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,10 +56,23 @@ import com.ucc.reserveosas.ui.components.BusyButton
 import com.ucc.reserveosas.ui.components.MessageBox
 import com.ucc.reserveosas.ui.components.RemoteImage
 import com.ucc.reserveosas.ui.components.ScreenHeader
+import com.ucc.reserveosas.ui.components.TermsBlock
 
-/** Screen 2b: one request (GET requests/show), its documents, QR code, history, and endorsing. */
+/**
+ * Screen 2b: one request (GET requests/show), its documents, QR code, history, endorsing, and the
+ * requester's actions (screen 4): cancel, signed form, reschedule, resubmit. Buttons follow `permissions`.
+ * [userEmail] tells whether this is the signed-in user's own request (to withdraw a reschedule).
+ */
 @Composable
-fun RequestDetailScreen(vm: RequestsViewModel, id: Int, onBack: () -> Unit) {
+fun RequestDetailScreen(
+    vm: RequestsViewModel,
+    id: Int,
+    userEmail: String,
+    terms: List<String>?,
+    onBack: () -> Unit,
+    onReschedule: (Int) -> Unit,
+    onResubmit: (Int) -> Unit,
+) {
     LaunchedEffect(id) { vm.openDetail(id) }
     val d = vm.detail?.takeIf { it.id == id }
 
@@ -76,7 +92,7 @@ fun RequestDetailScreen(vm: RequestsViewModel, id: Int, onBack: () -> Unit) {
                     modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 ) {
                     when {
-                        d != null -> DetailContent(vm, d)
+                        d != null -> DetailContent(vm, d, isOwner = d.submitted_by_email.equals(userEmail, ignoreCase = true), terms, onReschedule, onResubmit)
                         vm.detailError != null -> Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -96,7 +112,14 @@ fun RequestDetailScreen(vm: RequestsViewModel, id: Int, onBack: () -> Unit) {
 }
 
 @Composable
-private fun DetailContent(vm: RequestsViewModel, d: RequestDetail) {
+private fun DetailContent(
+    vm: RequestsViewModel,
+    d: RequestDetail,
+    isOwner: Boolean,
+    terms: List<String>?,
+    onReschedule: (Int) -> Unit,
+    onResubmit: (Int) -> Unit,
+) {
     val context = LocalContext.current
     val uri = LocalUriHandler.current
     val p = d.permissions
@@ -129,6 +152,20 @@ private fun DetailContent(vm: RequestsViewModel, d: RequestDetail) {
     }
 
     if (p?.endorse == true) EndorseCard(vm)
+    if (p?.upload_signed_form == true) SignedFormCard(vm, d, terms)
+    if (p?.resubmit == true) {
+        Section("Declined") {
+            Text(
+                "OSAS declined this request. See the reason in History below, fix what's needed, and send it again. " +
+                    "It keeps its reference code, and the PDFs already attached still count.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Button(onClick = { onResubmit(d.id) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Edit and resubmit") }
+        }
+    }
+    if (p?.reschedule == true) {
+        OutlinedButton(onClick = { onReschedule(d.id) }, modifier = Modifier.fillMaxWidth()) { Text("Request a new schedule") }
+    }
 
     Section("Schedule") {
         Field("Date", RequestFormat.dateRange(d.activity_date, d.end_date))
@@ -212,6 +249,9 @@ private fun DetailContent(vm: RequestsViewModel, d: RequestDetail) {
                     SmallText("OSAS: " + listOfNotNull(r.decision_reason, r.decision_details?.takeIf { it.isNotBlank() }).joinToString(": "))
                 }
                 SmallText("Requested ${RequestFormat.timestamp(r.submission_date)}")
+                if (isOwner && r.status == "pending" && r.reschedule_id != null) {
+                    WithdrawButton(busy = vm.actionBusy == "withdraw") { vm.withdrawReschedule(r.reschedule_id) }
+                }
             }
         }
     }
@@ -228,13 +268,15 @@ private fun DetailContent(vm: RequestsViewModel, d: RequestDetail) {
         }
     }
 
-    // Actions the app doesn't have yet (screens 4 and 7): send the user to the same page on the website.
-    val later = p != null && (p.cancel || p.reschedule || p.upload_signed_form || p.resubmit ||
-        p.review_documents || p.pre_approve || p.decline || p.accept_scan || p.return_scan || p.revoke || p.office_cancel)
-    if (later) {
-        Section("More actions") {
+    if (p?.cancel == true) CancelButton(vm)
+
+    // OSAS review actions come with screen 7: until then, the same page on the website.
+    val osas = p != null && (p.review_documents || p.pre_approve || p.decline || p.accept_scan || p.return_scan ||
+        p.revoke || p.office_cancel)
+    if (osas) {
+        Section("OSAS actions") {
             Text(
-                "Cancelling, rescheduling, the signed-form upload, resubmitting and OSAS review are coming to the app. " +
+                "Reviewing, pre-approving, declining and the signed-form check are coming to the app. " +
                     "Until then, use this request's page on the website.",
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -243,6 +285,98 @@ private fun DetailContent(vm: RequestsViewModel, d: RequestDetail) {
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             ) { Text("Open on the website") }
         }
+    }
+}
+
+/** Pre-approved: get the form, print and wet-sign it, then upload the scan (POST requests/signed-form). */
+@Composable
+private fun SignedFormCard(vm: RequestsViewModel, d: RequestDetail, terms: List<String>?) {
+    val context = LocalContext.current
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.pickSignedForm(uri)
+    }
+    val busy = vm.actionBusy != null
+    val current = d.documents.orEmpty().lastOrNull { it.type == "signed_form" }
+    Section("Signed request form") {
+        Text(
+            "1. Get the request form and print it.\n2. Have it wet-signed.\n3. Scan it as one PDF and upload it here." +
+                (d.signature_due_date?.let { "\nUpload by ${RequestFormat.date(it)}." } ?: ""),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        OutlinedButton(
+            onClick = { vm.downloadRequestForm { file -> DocumentFiles.open(context, file)?.let(vm::showActionError) } },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        ) { Text(if (vm.actionBusy == "form") "Getting the form…" else "Get the request form (PDF)") }
+
+        current?.let { doc ->
+            SmallText("Uploaded: ${doc.file_name ?: "signed form"} · ${RequestFormat.timestamp(doc.uploaded_at)}")
+            if (doc.returned) {
+                Badge("Returned by OSAS" + (doc.return_reason?.let { ": $it" } ?: ""), Tone.Danger)
+                SmallText("Upload a new scan below.")
+            } else {
+                SmallText("OSAS will check it. You can replace it until they accept it.")
+            }
+        }
+
+        val picked = vm.signedPdf
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Text(
+                picked?.let { "✓ ${it.name} · ${RequestFormat.fileSize((it.sizeBytes / 1024).toInt())}" } ?: "No scan chosen",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (picked != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            if (picked != null) TextButton(onClick = vm::removeSignedForm, enabled = !busy) { Text("Remove") }
+            TextButton(onClick = { pick.launch(arrayOf("application/pdf")) }, enabled = !busy) {
+                Text(if (picked != null) "Replace" else "Choose PDF")
+            }
+        }
+        if (picked != null) {
+            TermsBlock(terms, vm.signedAgree, { vm.signedAgree = it }, enabled = !busy)
+            BusyButton(
+                text = if (vm.actionBusy == "signed") "Uploading…" else if (current != null) "Upload new scan" else "Upload signed form",
+                busy = vm.actionBusy == "signed",
+                enabled = !busy || vm.actionBusy == "signed",
+                onClick = vm::uploadSignedForm,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CancelButton(vm: RequestsViewModel) {
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    OutlinedButton(
+        onClick = { confirm = true },
+        enabled = vm.actionBusy == null,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(if (vm.actionBusy == "cancel") "Cancelling…" else "Cancel this request", color = MaterialTheme.colorScheme.error)
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Cancel this request?") },
+            text = { Text("OSAS will be told it is cancelled, and a pending reschedule request is closed too. This can't be undone.") },
+            confirmButton = { TextButton(onClick = { confirm = false; vm.cancelRequest() }) { Text("Cancel request") } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Keep it") } },
+        )
+    }
+}
+
+@Composable
+private fun WithdrawButton(busy: Boolean, onWithdraw: () -> Unit) {
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { confirm = true }, enabled = !busy) { Text(if (busy) "Withdrawing…" else "Withdraw this reschedule request") }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Withdraw the reschedule request?") },
+            text = { Text("The activity keeps its current schedule.") },
+            confirmButton = { TextButton(onClick = { confirm = false; onWithdraw() }) { Text("Withdraw") } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Keep it") } },
+        )
     }
 }
 

@@ -1,6 +1,7 @@
 package com.ucc.reserveosas.requests
 
 import android.app.Application
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -9,9 +10,16 @@ import androidx.lifecycle.viewModelScope
 import com.ucc.reserveosas.Outcome
 import com.ucc.reserveosas.apiCall
 import com.ucc.reserveosas.model.EndorseBody
+import com.ucc.reserveosas.model.IdBody
 import com.ucc.reserveosas.model.RequestDetail
 import com.ucc.reserveosas.model.RequestDocument
 import com.ucc.reserveosas.model.RequestSummary
+import com.ucc.reserveosas.newrequest.PdfPicker
+import com.ucc.reserveosas.newrequest.PickedPdf
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -142,13 +150,19 @@ class RequestsViewModel(app: Application) : AndroidViewModel(app) {
     private var detailJob: Job? = null
 
     /** Called when the details screen shows. Keeps what's loaded on rotation. */
-    fun openDetail(id: Int, message: String? = null) {
-        if (detailId == id && (detail != null || detailLoading)) return
+    /** [force] reloads even if this request is already loaded (e.g. after resubmitting it). */
+    fun openDetail(id: Int, message: String? = null, force: Boolean = false) {
+        if (!force && detailId == id && (detail != null || detailLoading)) return
+        if (detailId != id) {
+            detail = null
+            signedPdf?.file?.delete()
+            signedPdf = null
+            signedAgree = false
+        }
         detailId = id
-        detail = null
         actionMessage = message
         actionError = null
-        loadDetail(pull = false)
+        loadDetail(pull = detail != null)
     }
 
     fun reloadDetail() = loadDetail(pull = true)
@@ -209,6 +223,126 @@ class RequestsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---------- Requester actions (screen 4) ----------
+    /** Which action is running: "cancel", "form", "signed" or "withdraw" (to show its spinner). */
+    var actionBusy by mutableStateOf<String?>(null)
+        private set
+    /** The scan of the wet-signed form chosen for upload, and the Terms checkbox for it. */
+    var signedPdf by mutableStateOf<PickedPdf?>(null)
+        private set
+    var signedAgree by mutableStateOf(false)
+    /** Largest PDF accepted (MB); the server checks again with its own setting. */
+    var maxUploadMb = 10
+
+    private fun runAction(name: String, block: suspend () -> Unit) {
+        if (actionBusy != null) return
+        actionBusy = name
+        actionMessage = null
+        actionError = null
+        viewModelScope.launch {
+            try {
+                block()
+            } finally {
+                actionBusy = null
+            }
+        }
+    }
+
+    /** After an action: show [message], reload the details and (later) the list. */
+    private fun actionDone(message: String) {
+        actionMessage = message
+        stale = true
+        loadDetail(pull = true)
+    }
+
+    private fun actionFailed(r: Outcome.Fail) {
+        actionError = r.message
+        if (r.status == 409) loadDetail(pull = true)   // The status changed meanwhile: show the current one.
+    }
+
+    /** The requester cancels their own request (POST requests/cancel). */
+    fun cancelRequest() {
+        val id = detailId ?: return
+        runAction("cancel") {
+            when (val r = apiCall { cancelRequest(IdBody(id)) }) {
+                is Outcome.Ok -> actionDone(
+                    "The request was cancelled." +
+                        if (r.data.closed_pending_reschedule == true) " Its pending reschedule request was closed too." else ""
+                )
+                is Outcome.Fail -> actionFailed(r)
+            }
+        }
+    }
+
+    /** Downloads the printable request form (to print and wet-sign); [onReady] opens it. */
+    fun downloadRequestForm(onReady: (java.io.File) -> Unit) {
+        val id = detailId ?: return
+        runAction("form") {
+            when (val r = DocumentFiles.downloadRequestForm(getApplication<Application>(), id)) {
+                is DocumentFiles.Result.Saved -> onReady(r.file)
+                is DocumentFiles.Result.Failed -> actionError = r.message
+            }
+        }
+    }
+
+    fun pickSignedForm(uri: Uri) {
+        actionError = null
+        viewModelScope.launch {
+            when (val r = PdfPicker.copy(getApplication<Application>(), uri, "signed_form", "Signed request form", maxUploadMb)) {
+                is PdfPicker.Result.Ok -> signedPdf = r.pdf
+                is PdfPicker.Result.Failed -> actionError = r.message
+            }
+        }
+    }
+
+    fun removeSignedForm() {
+        signedPdf?.file?.delete()
+        signedPdf = null
+    }
+
+    /** POST requests/signed-form: the scan of the wet-signed form (replaces an earlier one until OSAS accepts it). */
+    fun uploadSignedForm() {
+        val id = detailId ?: return
+        val pdf = signedPdf
+        if (pdf == null) {
+            actionError = "Please choose the scanned PDF of the signed request form."
+            return
+        }
+        if (!signedAgree) {
+            actionError = "Please read and agree to the Terms of Agreement before uploading."
+            return
+        }
+        runAction("signed") {
+            val text = "text/plain".toMediaType()
+            val fields = mapOf(
+                "request_id" to id.toString().toRequestBody(text),
+                "agree_terms" to "1".toRequestBody(text),
+            )
+            val file = MultipartBody.Part.createFormData("signed_form", pdf.name, pdf.file.asRequestBody("application/pdf".toMediaType()))
+            when (val r = apiCall { uploadSignedForm(fields, listOf(file)) }) {
+                is Outcome.Ok -> {
+                    removeSignedForm()
+                    signedAgree = false
+                    actionDone(r.data.message ?: "The signed form was uploaded. OSAS will check it.")
+                }
+                is Outcome.Fail -> actionFailed(r)
+            }
+        }
+    }
+
+    /** Withdraws this request's pending reschedule (POST reschedules/withdraw). */
+    fun withdrawReschedule(rescheduleId: Int) {
+        runAction("withdraw") {
+            when (val r = apiCall { withdrawReschedule(IdBody(rescheduleId)) }) {
+                is Outcome.Ok -> actionDone("Your reschedule request was withdrawn. The activity keeps its current schedule.")
+                is Outcome.Fail -> {
+                    actionError = r.message
+                    loadDetail(pull = true)
+                }
+            }
+        }
+    }
+
     fun clearActionMessages() {
         actionMessage = null
         actionError = null
@@ -222,6 +356,7 @@ class RequestsViewModel(app: Application) : AndroidViewModel(app) {
         page = 0; totalPages = 1; loaded = false; stale = false
         detailId = null; detail = null; detailLoading = false; detailRefreshing = false; detailError = null
         actionMessage = null; actionError = null; downloadingId = null; endorsing = false
+        actionBusy = null; signedPdf = null; signedAgree = false
         DocumentFiles.clear(getApplication<Application>())
     }
 

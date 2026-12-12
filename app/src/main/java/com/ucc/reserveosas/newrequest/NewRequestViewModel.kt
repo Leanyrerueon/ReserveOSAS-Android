@@ -89,6 +89,11 @@ class NewRequestViewModel(app: Application) : AndroidViewModel(app) {
 
     var draftId by mutableStateOf<Int?>(null)
         private set
+    /** Set when editing a declined request to resubmit it (POST requests/resubmit). */
+    var resubmitId by mutableStateOf<Int?>(null)
+        private set
+    var resubmitReference by mutableStateOf<String?>(null)
+        private set
     var formLoading by mutableStateOf(false)
         private set
     var submitting by mutableStateOf(false)
@@ -118,12 +123,43 @@ class NewRequestViewModel(app: Application) : AndroidViewModel(app) {
         if (id != null) loadDraft(id)
     }
 
+    /** Opens the declined request [id] in the form, to fix and resubmit it. */
+    fun openResubmit(id: Int) {
+        val key = "resubmit:$id"
+        loadOptions()
+        if (openedKey == key) return
+        openedKey = key
+        clearForm()
+        resubmitId = id
+        formLoading = true
+        viewModelScope.launch {
+            when (val r = apiCall { request(id) }) {
+                is Outcome.Ok -> {
+                    val form = r.data.editForm
+                    if (form == null) {
+                        error = "This request can no longer be edited (it is not declined any more)."
+                    } else {
+                        resubmitReference = r.data.reference_code
+                        fillFields(form)
+                        // The PDFs already attached count; choosing a new one replaces that item.
+                        r.data.documents.orEmpty().forEach { d ->
+                            val type = d.type ?: return@forEach
+                            if (type != "signed_form") draftDocs[type] = DraftDocument(type, d.label, d.file_name, d.size_kb)
+                        }
+                    }
+                }
+                is Outcome.Fail -> { error = r.message; openedKey = null }
+            }
+            formLoading = false
+        }
+    }
+
     private fun clearForm() {
         title = ""; organizer = ""; adviserName = ""; adviserUserId = null; venue = ""; funds = ""
         description = ""; activityType = ""; otherType = ""; date = ""; endDate = ""
         startTime = "08:00"; endTime = "10:00"; participants = ""; offCampus = false; agreeTerms = false
         campusId = options?.locked_campus_id
-        picked.clear(); draftDocs.clear(); draftId = null
+        picked.clear(); draftDocs.clear(); draftId = null; resubmitId = null; resubmitReference = null
         error = null; notice = null; submitted = null
         PdfPicker.clear(getApplication<Application>())
     }
@@ -141,7 +177,13 @@ class NewRequestViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun fillFromDraft(d: DraftSummary) {
         draftId = d.id
-        val f = d.form ?: JsonObject()
+        fillFields(d.formObject ?: JsonObject())
+        draftDocs.clear()
+        d.documents.orEmpty().forEach { draftDocs[it.type] = it }
+    }
+
+    /** Fills the form from saved fields named as in POST requests (a draft's `form`, a request's `edit_form`). */
+    private fun fillFields(f: JsonObject) {
         fun s(k: String): String = f.get(k)?.takeIf { !it.isJsonNull }?.let { runCatching { it.asString }.getOrNull() } ?: ""
         title = s("activity_title")
         organizer = s("organizer_name")
@@ -159,8 +201,6 @@ class NewRequestViewModel(app: Application) : AndroidViewModel(app) {
         participants = s("expected_participants").takeIf { it != "0" } ?: ""
         offCampus = s("is_off_campus") == "1"
         campusId = options?.locked_campus_id ?: s("campus_id").toIntOrNull()?.takeIf { it > 0 }
-        draftDocs.clear()
-        d.documents.orEmpty().forEach { draftDocs[it.type] = it }
     }
 
     // ---------- Derived values for the screen ----------
@@ -247,7 +287,8 @@ class NewRequestViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun submit(onFiled: (SubmitResult) -> Unit) {
+    /** Files the request (or resubmits the declined one); [onDone] gets its id and a message to show. */
+    fun submit(onDone: (requestId: Int, message: String) -> Unit) {
         if (busy) return
         val problem = check()
         if (problem != null) {
@@ -258,15 +299,27 @@ class NewRequestViewModel(app: Application) : AndroidViewModel(app) {
         error = null
         viewModelScope.launch {
             val fields = formFields(forDraft = false)
-            when (val r = apiCall { submitRequest(fields, fileParts()) }) {
-                is Outcome.Ok -> {
-                    submitted = r.data
-                    openedKey = null   // The next New Request starts empty.
-                    picked.clear()
-                    PdfPicker.clear(getApplication<Application>())
-                    onFiled(r.data)
+            val resubmitting = resubmitId
+            val done: Pair<Int, String>? = if (resubmitting != null) {
+                when (val r = apiCall { resubmitRequest(fields, fileParts()) }) {
+                    is Outcome.Ok -> resubmitting to (r.data.message ?: "Your request was sent for review again.")
+                    is Outcome.Fail -> { error = r.message; null }
                 }
-                is Outcome.Fail -> error = r.message
+            } else {
+                when (val r = apiCall { submitRequest(fields, fileParts()) }) {
+                    is Outcome.Ok -> {
+                        submitted = r.data
+                        r.data.request_id to "Request ${r.data.reference_code ?: ""} was submitted. " +
+                            "OSAS will review its documents; you'll get a notification."
+                    }
+                    is Outcome.Fail -> { error = r.message; null }
+                }
+            }
+            if (done != null) {
+                openedKey = null   // The next New Request starts empty.
+                picked.clear()
+                PdfPicker.clear(getApplication<Application>())
+                onDone(done.first, done.second)
             }
             submitting = false
         }
@@ -319,6 +372,7 @@ class NewRequestViewModel(app: Application) : AndroidViewModel(app) {
         if (offCampus) values["is_off_campus"] = "1"
         if (!forDraft) values["agree_terms"] = "1"
         draftId?.let { values["draft_id"] = it.toString() }
+        resubmitId?.let { values["request_id"] = it.toString() }
         // A draft saves the whole form (empty fields too); a request sends only what is filled in.
         return values.filterValues { forDraft || it.isNotEmpty() }
             .mapValues { (_, v) -> v.toRequestBody(TEXT) }

@@ -47,34 +47,39 @@ import com.ucc.reserveosas.model.SubmitResult
 import com.ucc.reserveosas.newrequest.NewRequestViewModel
 import com.ucc.reserveosas.ui.components.BusyButton
 import com.ucc.reserveosas.ui.components.DateField
+import com.ucc.reserveosas.ui.components.DefaultTerms
 import com.ucc.reserveosas.ui.components.DropdownField
 import com.ucc.reserveosas.ui.components.MessageBox
 import com.ucc.reserveosas.ui.components.ScreenHeader
+import com.ucc.reserveosas.ui.components.TermsBlock
 import com.ucc.reserveosas.ui.components.TimeField
 import com.ucc.reserveosas.ui.requests.RequestFormat
 
-/** The default Terms of Agreement, used until the server sends its own (form-options `rules.terms`). */
-private const val TERMS_TITLE = "Terms of Agreement for Uploaded Documents"
-private val TERMS = listOf(
-    "Every file I upload is a true, complete and unaltered scanned copy of the original document.",
-    "I am authorized by my organization or class, and its adviser, to submit this request and these documents.",
-    "The signatures on the documents are genuine and were made by the persons named. Falsified or tampered documents may lead to the request being declined or revoked, and to disciplinary action under university policy.",
-    "I consent to OSAS collecting, storing and processing the information and documents I submit for reviewing, approving, recording and reporting student activities, in line with the Data Privacy Act of 2012 (RA 10173).",
-    "I will keep the original signed documents and present them to OSAS when asked.",
-)
-
-/** Screen 3: New Request (or a draft opened from Drafts). */
+/**
+ * Screen 3: New Request, a draft opened from Drafts, or (screen 4, [resubmitId]) a declined request
+ * to fix and resubmit. [onDone] gets the request's id and a message to show on its details.
+ */
 @Composable
 fun NewRequestScreen(
     vm: NewRequestViewModel,
     draftId: Int?,
+    resubmitId: Int? = null,
     onBack: () -> Unit,
-    onFiled: (SubmitResult) -> Unit,
+    onDone: (requestId: Int, message: String) -> Unit,
 ) {
-    LaunchedEffect(draftId) { vm.open(draftId) }
+    LaunchedEffect(draftId, resubmitId) {
+        if (resubmitId != null) vm.openResubmit(resubmitId) else vm.open(draftId)
+    }
 
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-        ScreenHeader(if (vm.draftId != null) "Draft" else "New request", onBack)
+        ScreenHeader(
+            when {
+                vm.resubmitId != null -> "Edit and resubmit"
+                vm.draftId != null -> "Draft"
+                else -> "New request"
+            },
+            onBack,
+        )
         val o = vm.options
         when {
             o == null && vm.optionsError != null -> Column(
@@ -88,13 +93,13 @@ fun NewRequestScreen(
             o == null || vm.formLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
-            else -> Form(vm, onFiled)
+            else -> Form(vm, onDone)
         }
     }
 }
 
 @Composable
-private fun Form(vm: NewRequestViewModel, onFiled: (SubmitResult) -> Unit) {
+private fun Form(vm: NewRequestViewModel, onDone: (Int, String) -> Unit) {
     val o = vm.options ?: return
     val enabled = !vm.busy
     val campusLocked = o.locked_campus_id != null
@@ -115,6 +120,13 @@ private fun Form(vm: NewRequestViewModel, onFiled: (SubmitResult) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
         ) {
+            if (vm.resubmitId != null) {
+                MessageBox(
+                    "Editing declined request ${vm.resubmitReference ?: ""}. Fix what OSAS pointed out and resubmit: " +
+                        "it keeps its reference code, and the PDFs already attached still count (choosing a new one replaces it).",
+                    isError = false,
+                )
+            }
             Section("Activity") {
                 OutlinedTextField(
                     value = vm.title, onValueChange = { vm.title = it.take(200) }, enabled = enabled,
@@ -246,19 +258,25 @@ private fun Form(vm: NewRequestViewModel, onFiled: (SubmitResult) -> Unit) {
             vm.notice?.let { MessageBox(it, isError = false, onDismiss = vm::clearMessages) }
 
             BusyButton(
-                text = if (vm.submitting) "Submitting…" else "Submit request",
+                text = when {
+                    vm.submitting -> "Sending…"
+                    vm.resubmitId != null -> "Resubmit request"
+                    else -> "Submit request"
+                },
                 busy = vm.submitting,
                 enabled = enabled,
-                onClick = { vm.submit(onFiled) },
+                onClick = { vm.submit(onDone) },
             )
-            OutlinedButton(onClick = vm::saveDraft, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
-                Text(if (vm.savingDraft) "Saving…" else "Save as draft")
+            if (vm.resubmitId == null) {
+                OutlinedButton(onClick = vm::saveDraft, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (vm.savingDraft) "Saving…" else "Save as draft")
+                }
+                Text(
+                    "Not ready yet? Save it and finish later from Drafts. Drafts aren't sent to OSAS and don't reserve the date.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            Text(
-                "Not ready yet? Save it and finish later from Drafts. Drafts aren't sent to OSAS and don't reserve the date.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
@@ -322,7 +340,7 @@ private fun DocumentSlot(vm: NewRequestViewModel, doc: RequiredDocument, enabled
             Text(doc.label ?: doc.key, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             val status = when {
                 picked != null -> "✓ ${picked.name} · ${RequestFormat.fileSize((picked.sizeBytes / 1024).toInt())}"
-                saved != null -> "✓ ${saved.name ?: "Saved"} (saved in the draft)"
+                saved != null -> "✓ ${saved.name ?: "Saved"} " + if (vm.resubmitId != null) "(already attached)" else "(saved in the draft)"
                 else -> "Required"
             }
             Text(
@@ -343,22 +361,8 @@ private fun DocumentSlot(vm: NewRequestViewModel, doc: RequiredDocument, enabled
 @Composable
 private fun Terms(vm: NewRequestViewModel, enabled: Boolean) {
     val rules = vm.options?.rules
-    val terms = rules?.terms?.takeIf { it.isNotEmpty() } ?: TERMS
-    Section(rules?.terms_title ?: TERMS_TITLE) {
-        terms.forEach { t ->
-            Row {
-                Text("•  ", style = MaterialTheme.typography.bodySmall)
-                Text(t, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().clickable(enabled = enabled) { vm.agreeTerms = !vm.agreeTerms },
-        ) {
-            Checkbox(checked = vm.agreeTerms, onCheckedChange = { vm.agreeTerms = it }, enabled = enabled)
-            Text("I have read and agree to the Terms of Agreement.", style = MaterialTheme.typography.bodyMedium)
-        }
+    Section(rules?.terms_title ?: DefaultTerms.TITLE) {
+        TermsBlock(rules?.terms, vm.agreeTerms, { vm.agreeTerms = it }, enabled)
     }
 }
 

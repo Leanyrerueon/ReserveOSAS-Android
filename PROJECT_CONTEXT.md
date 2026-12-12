@@ -73,13 +73,16 @@ Deployed by FTP (WinSCP). The old InfinityFree site redirects everything to Host
 | `ui/home/` | Home; `HomeMenu.kt` lists what each role sees, with the screen number that builds it |
 | `ui/components/Common.kt` | Password field, button with spinner, message box |
 | `nav/Navigator.kt` | `Destination`s and the back stack |
-| `requests/RequestsViewModel.kt` | Requests list (search, status filter, paging) and details, opening documents, endorsing |
+| `requests/RequestsViewModel.kt` | Requests list (search, status filter, paging) and details, opening documents, endorsing; requester actions: cancel, printable form, signed-form upload, withdraw reschedule |
 | `requests/DocumentFiles.kt` | Downloads a PDF (token sent to the API host only) and opens it |
 | `ui/requests/` | List and details screens; `RequestFormat.kt` = the website's labels, dates and badge colours |
-| `newrequest/NewRequestViewModel.kt` | New Request form (fields, checks like the website's, PDFs, submit), save/open/delete drafts |
+| `newrequest/NewRequestViewModel.kt` | New Request form (fields, checks like the website's, PDFs, submit), save/open/delete drafts, edit and resubmit a declined request |
 | `newrequest/PickedPdf.kt` | Copies a chosen PDF into the cache, checks it is a real PDF within the size limit |
 | `ui/newrequest/` | New Request and Drafts screens |
 | `ui/components/FormFields.kt` | Dropdown field, date picker field (allowed range), time field (hour : minute AM/PM, 15-minute steps) |
+| `reschedule/RescheduleViewModel.kt` | Reschedules list (eligible, pending, withdraw) and the reschedule form |
+| `ui/reschedule/` | Reschedules and Reschedule form screens |
+| `ui/components/Terms.kt` | Terms of Agreement block (server text from form-options, built-in copy as fallback) |
 | `ui/components/RemoteImage.kt` | Loads a server image (QR code) without an image library |
 | `MainActivity.kt` | Chooses the screen from the session state and the back stack; calls `refresh()` in `onResume`; resets the stack and requests data on sign-out |
 
@@ -127,14 +130,20 @@ that points into `.vscode\extensions`, restart Android Studio, run `.\gradlew --
 | 0 | API test screen | dev | `auth/login`, `me` | replaced by screen 1 |
 | 1 | Sign in, stay signed in (DataStore), change password, home by role | everyone | `auth/*`, `me` | done (tested on a phone) |
 | 2 | Requests list and details, open PDFs, adviser endorsement (OSAS: browse all) | everyone | `requests`, `requests/show`, `documents/download`, `requests/endorse` | done (tested on a phone) |
-| 3 | New request with PDFs, drafts | requesters | `form-options`, `requests`, `drafts` | written, to test on a phone |
-| 4 | Signed form upload, reschedule, cancel, resubmit | requesters | `requests/signed-form`, `reschedules`, `requests/cancel`, `requests/resubmit` || **next** |
-| 5 | Notifications (with recycle bin) and notices | everyone | `notifications/*`, `notices` | |
+| 3 | New request with PDFs, drafts | requesters | `form-options`, `requests`, `drafts` | done (tested on a phone) |
+| 4 | Signed form upload, reschedule, cancel, resubmit | requesters | `requests/signed-form`, `reschedules`, `requests/cancel`, `requests/resubmit`, `requests/print` | written, to test on a phone |
+| 5 | Notifications (with recycle bin) and notices | everyone | `notifications/*`, `notices` | **next** |
 | 6 | QR scanner | guards, OSAS | `qr/verify` (no sign-in) | |
 | 7 | Review queue and actions | OSAS staff | `review/*` | |
 | 8 | Reports, Super Admin pages | OSAS, Super Admin | `reports`, `admin/*` | |
 | 9 | Calendar, profile | everyone | `calendar/events`, `profile/*` | |
 | 10 | Push notifications (FCM) | everyone | needs a Firebase project first | later |
+
+## Polish list (after the screens are done)
+
+- New Request and Reschedule date pickers: grey out holidays and closed dates like the website
+  does (today only the 14/30-day lead time and the furthest month are greyed; the server still
+  refuses a holiday with a message). Data: `GET calendar/events` (screen 9).
 
 ## Team workflow
 

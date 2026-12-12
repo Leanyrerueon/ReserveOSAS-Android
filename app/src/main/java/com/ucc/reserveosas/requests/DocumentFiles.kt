@@ -23,10 +23,16 @@ object DocumentFiles {
         data class Failed(val message: String) : Result
     }
 
-    suspend fun download(context: Context, doc: RequestDocument): Result = withContext(Dispatchers.IO) {
+    suspend fun download(context: Context, doc: RequestDocument): Result =
         // Built from the app's own API address, not the server's `download_url`: that one comes from
         // APP_URL in the hosting .env and breaks whenever APP_URL is out of date.
-        val url = Api.BASE_URL + "documents/download?id=" + doc.id
+        fetch(context, Api.BASE_URL + "documents/download?id=" + doc.id, "document_${doc.id}.pdf")
+
+    /** The printable request form (GET requests/print), to print and wet-sign. */
+    suspend fun downloadRequestForm(context: Context, requestId: Int): Result =
+        fetch(context, Api.BASE_URL + "requests/print?id=" + requestId, "request_form_$requestId.pdf")
+
+    private suspend fun fetch(context: Context, url: String, fileName: String): Result = withContext(Dispatchers.IO) {
         try {
             val res = Api.service.download(url)
             val body = res.body()
@@ -42,7 +48,7 @@ object DocumentFiles {
                     Result.Failed("The server did not send a PDF. Please try again later.")
                 else -> {
                     val dir = File(context.cacheDir, "documents").apply { mkdirs() }
-                    val file = File(dir, "document_${doc.id}.pdf")
+                    val file = File(dir, fileName)
                     body.byteStream().use { input -> file.outputStream().use { input.copyTo(it) } }
                     Result.Saved(file)
                 }
