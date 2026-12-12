@@ -182,3 +182,66 @@ data class RequestPermissions(
 data class EndorseBody(val id: Int, val comments: String?)
 
 data class EndorseResult(val id: Int, val endorsed: Boolean?, val message: String?)
+
+// ---- New request and drafts (screen 3): GET form-options, POST requests, drafts ----
+
+/** GET form-options: everything the New Request form needs. */
+data class FormOptions(
+    val campuses: List<CampusOption>?,
+    val locked_campus_id: Int?,
+    val activity_types: List<ActivityTypeOption>?,
+    val other_type_allowed: Boolean?,
+    /** Campus id (as text) → that campus's venues. */
+    val venues_by_campus: Map<String, List<VenueOption>>?,
+    val advisers: List<AdviserOption>?,
+    val required_documents: RequiredDocuments?,
+    val rules: FormRules?,
+)
+
+data class CampusOption(val id: Int, val name: String?, val code: String?)
+
+data class ActivityTypeOption(val name: String, val category: String?, val needs_end_date: Boolean)
+
+data class VenueOption(val name: String, val capacity: Int?)
+
+data class AdviserOption(val id: Int, val full_name: String?, val campus_id: Int?)
+
+data class RequiredDocuments(val on_campus: List<RequiredDocument>?, val off_campus: List<RequiredDocument>?)
+
+/** One PDF slot; [key] goes in `documents[<key>]`. */
+data class RequiredDocument(val key: String, val label: String?, val field: String?)
+
+data class FormRules(
+    val lead_time_on_campus_days: Int?,
+    val lead_time_off_campus_days: Int?,
+    val max_advance_months: Int?,
+    val document_max_size_mb: Int?,
+    val time_step_minutes: Int?,
+    val terms_version: String?,
+    val terms_title: String?,
+    val terms: List<String>?,
+)
+
+/** POST requests: 201. */
+data class SubmitResult(val request_id: Int, val reference_code: String?, val draft_deleted: Boolean?)
+
+/** GET drafts. */
+data class DraftList(val items: List<DraftSummary>?, val max: Int?)
+
+/** GET drafts (items), GET drafts/show and POST drafts (with [form]). */
+data class DraftSummary(
+    val id: Int,
+    val title: String?,
+    val updated_at: String?,
+    val documents: List<DraftDocument>?,
+    /** The saved fields by their POST requests names; values may be text or numbers. */
+    val form: com.google.gson.JsonObject?,
+    /** POST drafts only: a chosen PDF that was not kept (too big, not a PDF), or null. */
+    val file_warning: String?,
+)
+
+data class DraftDocument(val type: String, val label: String?, val name: String?, val size_kb: Int?)
+
+data class IdBody(val id: Int)
+
+data class Deleted(val id: Int?, val deleted: Boolean?)

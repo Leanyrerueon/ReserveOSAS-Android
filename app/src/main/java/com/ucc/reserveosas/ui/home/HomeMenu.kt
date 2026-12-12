@@ -30,8 +30,8 @@ object HomeMenu {
                         else "Track your activity requests and their QR codes",
                         null, Destination.Requests,
                     ),
-                    HomeItem("New request", "File an activity request with its PDF documents", 3),
-                    HomeItem("Drafts", "Finish a request you started here or on the website", 3),
+                    HomeItem("New request", "File an activity request with its PDF documents", null, Destination.NewRequest(null)),
+                    HomeItem("Drafts", "Finish a request you started here or on the website", null, Destination.Drafts),
                     HomeItem("Reschedules", "Move an approved activity to another date", 4),
                 )
                 sections += HomeSection("Requests", requests)

@@ -8,6 +8,9 @@ sealed interface Destination {
     data object Home : Destination
     data object Requests : Destination
     data class RequestDetail(val id: Int) : Destination
+    /** [draftId] null = a new, empty form. */
+    data class NewRequest(val draftId: Int?) : Destination
+    data object Drafts : Destination
 }
 
 /**
@@ -21,6 +24,11 @@ class Navigator : ViewModel() {
 
     fun open(destination: Destination) {
         if (stack.last() != destination) stack.add(destination)
+    }
+
+    /** Replaces the current screen (e.g. the filled-in form by the new request's details). */
+    fun replace(destination: Destination) {
+        if (stack.size <= 1) stack.add(destination) else stack[stack.lastIndex] = destination
     }
 
     /** Returns false when already at Home (the system back then closes the app). */
