@@ -4,6 +4,12 @@ import com.google.gson.Gson
 import com.google.gson.JsonParseException
 import com.ucc.reserveosas.model.ApiResult
 import com.ucc.reserveosas.model.ChangePasswordBody
+import com.ucc.reserveosas.model.Deleted
+import com.ucc.reserveosas.model.DraftList
+import com.ucc.reserveosas.model.DraftSummary
+import com.ucc.reserveosas.model.FormOptions
+import com.ucc.reserveosas.model.IdBody
+import com.ucc.reserveosas.model.SubmitResult
 import com.ucc.reserveosas.model.EndorseBody
 import com.ucc.reserveosas.model.EndorseResult
 import com.ucc.reserveosas.model.LoginBody
@@ -15,13 +21,18 @@ import com.ucc.reserveosas.model.TokenData
 import com.ucc.reserveosas.model.User
 import kotlinx.coroutines.CancellationException
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Multipart
+import retrofit2.http.Part
+import retrofit2.http.PartMap
 import retrofit2.http.POST
 import retrofit2.http.Query
 import retrofit2.http.Streaming
@@ -45,6 +56,21 @@ interface ReserveApi {
     ): Response<ApiResult<RequestPage>>
     @GET("requests/show") suspend fun request(@Query("id") id: Int): Response<ApiResult<RequestDetail>>
     @POST("requests/endorse") suspend fun endorse(@Body body: EndorseBody): Response<ApiResult<EndorseResult>>
+
+    // New request and drafts (screen 3). Text fields go in [fields]; PDFs (documents[<key>]) and
+    // repeated fields (remove_documents[]) in [parts].
+    @GET("form-options") suspend fun formOptions(): Response<ApiResult<FormOptions>>
+    @Multipart @POST("requests") suspend fun submitRequest(
+        @PartMap fields: Map<String, @JvmSuppressWildcards RequestBody>,
+        @Part parts: List<MultipartBody.Part>,
+    ): Response<ApiResult<SubmitResult>>
+    @GET("drafts") suspend fun drafts(): Response<ApiResult<DraftList>>
+    @GET("drafts/show") suspend fun draft(@Query("id") id: Int): Response<ApiResult<DraftSummary>>
+    @Multipart @POST("drafts") suspend fun saveDraft(
+        @PartMap fields: Map<String, @JvmSuppressWildcards RequestBody>,
+        @Part parts: List<MultipartBody.Part>,
+    ): Response<ApiResult<DraftSummary>>
+    @POST("drafts/delete") suspend fun deleteDraft(@Body body: IdBody): Response<ApiResult<Deleted>>
 
     /** A document's `download_url` (the PDF itself, not JSON). */
     @Streaming @GET suspend fun download(@Url url: String): Response<ResponseBody>
@@ -72,6 +98,7 @@ object Api {
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(120, TimeUnit.SECONDS)   // Uploads: several PDFs of up to 10 MB each.
         .addInterceptor { chain ->
             val original = chain.request()
             val request = original.newBuilder()

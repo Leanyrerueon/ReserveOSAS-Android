@@ -19,12 +19,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.ucc.reserveosas.nav.Destination
 import com.ucc.reserveosas.nav.Navigator
+import com.ucc.reserveosas.newrequest.NewRequestViewModel
 import com.ucc.reserveosas.requests.RequestsViewModel
 import com.ucc.reserveosas.session.SessionState
 import com.ucc.reserveosas.session.SessionViewModel
 import com.ucc.reserveosas.ui.auth.ChangePasswordScreen
 import com.ucc.reserveosas.ui.auth.SignInScreen
 import com.ucc.reserveosas.ui.home.HomeScreen
+import com.ucc.reserveosas.ui.newrequest.DraftsScreen
+import com.ucc.reserveosas.ui.newrequest.NewRequestScreen
 import com.ucc.reserveosas.ui.requests.RequestDetailScreen
 import com.ucc.reserveosas.ui.requests.RequestListScreen
 import com.ucc.reserveosas.ui.theme.ReserveOSASTheme
@@ -33,13 +36,14 @@ class MainActivity : ComponentActivity() {
     private val session: SessionViewModel by viewModels()
     private val nav: Navigator by viewModels()
     private val requests: RequestsViewModel by viewModels()
+    private val newRequest: NewRequestViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             ReserveOSASTheme {
-                ReserveApp(session, nav, requests)
+                ReserveApp(session, nav, requests, newRequest)
             }
         }
     }
@@ -53,7 +57,7 @@ class MainActivity : ComponentActivity() {
 
 /** Picks the top-level screen from the session state, then from the back stack. */
 @Composable
-fun ReserveApp(session: SessionViewModel, nav: Navigator, requests: RequestsViewModel) {
+fun ReserveApp(session: SessionViewModel, nav: Navigator, requests: RequestsViewModel, newRequest: NewRequestViewModel) {
     val state by session.state.collectAsState()
 
     // Signed out: forget the previous user's screens and data.
@@ -61,6 +65,7 @@ fun ReserveApp(session: SessionViewModel, nav: Navigator, requests: RequestsView
         if (state is SessionState.SignedOut) {
             nav.reset()
             requests.reset()
+            newRequest.reset()
         }
     }
 
@@ -124,6 +129,28 @@ fun ReserveApp(session: SessionViewModel, nav: Navigator, requests: RequestsView
                         vm = requests,
                         id = dest.id,
                         onBack = { nav.back() },
+                    )
+
+                    is Destination.NewRequest -> NewRequestScreen(
+                        vm = newRequest,
+                        draftId = dest.draftId,
+                        onBack = { nav.back() },
+                        onFiled = { result ->
+                            requests.markStale()
+                            newRequest.markDraftsStale()
+                            requests.openDetail(
+                                result.request_id,
+                                "Request ${result.reference_code ?: ""} was submitted. OSAS will review its documents; you'll get a notification.",
+                            )
+                            nav.replace(Destination.RequestDetail(result.request_id))
+                        },
+                    )
+
+                    Destination.Drafts -> DraftsScreen(
+                        vm = newRequest,
+                        onBack = { nav.back() },
+                        onOpen = { nav.open(Destination.NewRequest(it)) },
+                        onNew = { nav.replace(Destination.NewRequest(null)) },
                     )
                 }
             }

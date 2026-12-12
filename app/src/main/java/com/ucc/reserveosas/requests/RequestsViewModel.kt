@@ -56,6 +56,11 @@ class RequestsViewModel(app: Application) : AndroidViewModel(app) {
         if (!loaded || stale) reload()
     }
 
+    /** Something changed elsewhere (e.g. a new request was filed): reload when the list shows next. */
+    fun markStale() {
+        stale = true
+    }
+
     fun reload(pull: Boolean = false) {
         listJob?.cancel()
         searchJob?.cancel()
@@ -137,11 +142,11 @@ class RequestsViewModel(app: Application) : AndroidViewModel(app) {
     private var detailJob: Job? = null
 
     /** Called when the details screen shows. Keeps what's loaded on rotation. */
-    fun openDetail(id: Int) {
+    fun openDetail(id: Int, message: String? = null) {
         if (detailId == id && (detail != null || detailLoading)) return
         detailId = id
         detail = null
-        actionMessage = null
+        actionMessage = message
         actionError = null
         loadDetail(pull = false)
     }
