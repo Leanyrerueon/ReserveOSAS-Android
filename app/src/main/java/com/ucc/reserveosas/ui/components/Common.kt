@@ -88,3 +88,17 @@ fun MessageBox(text: String, isError: Boolean, modifier: Modifier = Modifier, on
         }
     }
 }
+
+/** Top bar for inner screens: a text Back button and the title. */
+@Composable
+fun ScreenHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth().padding(end = 16.dp)) {
+        TextButton(onClick = onBack) { Text("‹ Back") }
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            modifier = Modifier.weight(1f).padding(start = 4.dp),
+        )
+    }
+}

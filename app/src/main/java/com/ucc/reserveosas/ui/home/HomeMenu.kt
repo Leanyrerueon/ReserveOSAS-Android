@@ -1,11 +1,18 @@
 package com.ucc.reserveosas.ui.home
 
+import com.ucc.reserveosas.nav.Destination
+
 /**
  * What Home lists for each role (PROJECT_CONTEXT.md, "Roles" and "Screen plan").
- * [screen] is the screen-plan number that builds it; null = available now.
- * When a screen is built, give its item a destination and drop the "coming" label.
+ * [screen] is the screen-plan number that will build it (shown as "Soon"); null = available now,
+ * and [opens] is where tapping it goes. When a screen is built, set [opens] and drop [screen].
  */
-data class HomeItem(val title: String, val description: String, val screen: Int?)
+data class HomeItem(
+    val title: String,
+    val description: String,
+    val screen: Int?,
+    val opens: Destination? = null,
+)
 
 data class HomeSection(val title: String, val items: List<HomeItem>)
 
@@ -16,21 +23,28 @@ object HomeMenu {
         val sections = mutableListOf<HomeSection>()
         when {
             role in requesterRoles || role == "faculty_adviser" -> {
-                val requests = mutableListOf(
-                    HomeItem("My requests", "Track your activity requests and their QR codes", 2),
+                val requests = listOf(
+                    HomeItem(
+                        "My requests",
+                        if (role == "faculty_adviser") "Your requests and those that name you as adviser (endorse them here)"
+                        else "Track your activity requests and their QR codes",
+                        null, Destination.Requests,
+                    ),
                     HomeItem("New request", "File an activity request with its PDF documents", 3),
                     HomeItem("Drafts", "Finish a request you started here or on the website", 3),
                     HomeItem("Reschedules", "Move an approved activity to another date", 4),
                 )
-                if (role == "faculty_adviser") {
-                    requests.add(1, HomeItem("Requests naming you", "View and endorse requests that list you as adviser", 2))
-                }
                 sections += HomeSection("Requests", requests)
             }
             role == "osas_staff" || role == "osas_admin" -> {
                 sections += HomeSection(
                     "OSAS review",
                     listOf(
+                        HomeItem(
+                            "All requests",
+                            if (role == "osas_admin") "Every campus: search and view any request" else "Your campus: search and view any request",
+                            null, Destination.Requests,
+                        ),
                         HomeItem("Review queue", "Check documents, then pre-approve or decline", 7),
                         HomeItem("For signing", "Accept or return the wet-signed request forms", 7),
                         HomeItem("Reschedule requests", "Approve or reject requested new dates", 7),

@@ -12,26 +12,34 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.ucc.reserveosas.nav.Destination
+import com.ucc.reserveosas.nav.Navigator
+import com.ucc.reserveosas.requests.RequestsViewModel
 import com.ucc.reserveosas.session.SessionState
 import com.ucc.reserveosas.session.SessionViewModel
 import com.ucc.reserveosas.ui.auth.ChangePasswordScreen
 import com.ucc.reserveosas.ui.auth.SignInScreen
 import com.ucc.reserveosas.ui.home.HomeScreen
+import com.ucc.reserveosas.ui.requests.RequestDetailScreen
+import com.ucc.reserveosas.ui.requests.RequestListScreen
 import com.ucc.reserveosas.ui.theme.ReserveOSASTheme
 
 class MainActivity : ComponentActivity() {
     private val session: SessionViewModel by viewModels()
+    private val nav: Navigator by viewModels()
+    private val requests: RequestsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             ReserveOSASTheme {
-                ReserveApp(session)
+                ReserveApp(session, nav, requests)
             }
         }
     }
@@ -43,10 +51,18 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Picks the top-level screen from the session state. */
+/** Picks the top-level screen from the session state, then from the back stack. */
 @Composable
-fun ReserveApp(session: SessionViewModel) {
+fun ReserveApp(session: SessionViewModel, nav: Navigator, requests: RequestsViewModel) {
     val state by session.state.collectAsState()
+
+    // Signed out: forget the previous user's screens and data.
+    LaunchedEffect(state is SessionState.SignedOut) {
+        if (state is SessionState.SignedOut) {
+            nav.reset()
+            requests.reset()
+        }
+    }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (val s = state) {
@@ -81,16 +97,35 @@ fun ReserveApp(session: SessionViewModel) {
                     onSignOut = session::signOut,
                 )
             } else {
-                HomeScreen(
-                    user = s.user,
-                    offline = s.offline,
-                    busy = session.busy,
-                    message = session.homeMessage,
-                    onDismissMessage = session::clearHomeMessage,
-                    onRetry = { session.refresh(force = true) },
-                    onChangePassword = session::openChangePassword,
-                    onSignOut = session::signOut,
-                )
+                BackHandler(enabled = nav.stack.size > 1) { nav.back() }
+                val role = s.user.role
+                when (val dest = nav.current) {
+                    Destination.Home -> HomeScreen(
+                        user = s.user,
+                        offline = s.offline,
+                        busy = session.busy,
+                        message = session.homeMessage,
+                        onDismissMessage = session::clearHomeMessage,
+                        onRetry = { session.refresh(force = true) },
+                        onChangePassword = session::openChangePassword,
+                        onSignOut = session::signOut,
+                        onOpen = nav::open,
+                    )
+
+                    Destination.Requests -> RequestListScreen(
+                        vm = requests,
+                        title = if (role == "osas_staff" || role == "osas_admin") "All requests" else "My requests",
+                        showRequester = role != "student_rep" && role != "organizer" && role != "institutional",
+                        onBack = { nav.back() },
+                        onOpen = { nav.open(Destination.RequestDetail(it.id)) },
+                    )
+
+                    is Destination.RequestDetail -> RequestDetailScreen(
+                        vm = requests,
+                        id = dest.id,
+                        onBack = { nav.back() },
+                    )
+                }
             }
         }
     }

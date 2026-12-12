@@ -4,19 +4,28 @@ import com.google.gson.Gson
 import com.google.gson.JsonParseException
 import com.ucc.reserveosas.model.ApiResult
 import com.ucc.reserveosas.model.ChangePasswordBody
+import com.ucc.reserveosas.model.EndorseBody
+import com.ucc.reserveosas.model.EndorseResult
 import com.ucc.reserveosas.model.LoginBody
 import com.ucc.reserveosas.model.LoginData
+import com.ucc.reserveosas.model.RequestDetail
+import com.ucc.reserveosas.model.RequestPage
 import com.ucc.reserveosas.model.SignedOut
 import com.ucc.reserveosas.model.TokenData
 import com.ucc.reserveosas.model.User
 import kotlinx.coroutines.CancellationException
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.Query
+import retrofit2.http.Streaming
+import retrofit2.http.Url
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -26,6 +35,19 @@ interface ReserveApi {
     @POST("auth/logout") suspend fun logout(): Response<ApiResult<SignedOut>>
     @POST("auth/change-password") suspend fun changePassword(@Body body: ChangePasswordBody): Response<ApiResult<TokenData>>
     @GET("me") suspend fun me(): Response<ApiResult<User>>
+
+    // Requests (screen 2). Null query values are left out of the URL.
+    @GET("requests") suspend fun requests(
+        @Query("status") status: String?,
+        @Query("q") q: String?,
+        @Query("page") page: Int,
+        @Query("per_page") perPage: Int,
+    ): Response<ApiResult<RequestPage>>
+    @GET("requests/show") suspend fun request(@Query("id") id: Int): Response<ApiResult<RequestDetail>>
+    @POST("requests/endorse") suspend fun endorse(@Body body: EndorseBody): Response<ApiResult<EndorseResult>>
+
+    /** A document's `download_url` (the PDF itself, not JSON). */
+    @Streaming @GET suspend fun download(@Url url: String): Response<ResponseBody>
 }
 
 object Api {
@@ -34,23 +56,36 @@ object Api {
     /** The website, for pages the app links to (forgot password, create account). */
     const val WEB_URL = "https://bscs-projects.com/ucc-reserveosas/public/"
 
+    /** The API's host name: the token is only ever sent there. */
+    val HOST: String = BASE_URL.toHttpUrl().host
+
     /** The sign-in token, sent on every call. Set by SessionViewModel; null when signed out. */
     @Volatile var token: String? = null
 
-    private val client = OkHttpClient.Builder()
+    /**
+     * Called (on any thread) when a call answers 401 while signed in: the token was revoked or
+     * expired. SessionViewModel sets it and goes back to sign-in.
+     */
+    @Volatile var onSessionEnded: ((message: String) -> Unit)? = null
+
+    /** Shared HTTP client; also used for images (QR codes). */
+    val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .addInterceptor { chain ->
-            val request = chain.request().newBuilder()
-                .header("Accept", "application/json")
-            token?.let { request.header("Authorization", "Bearer $it") }
+            val original = chain.request()
+            val request = original.newBuilder()
+            if (original.header("Accept") == null) request.header("Accept", "application/json")
+            if (original.url.host == HOST) {
+                token?.let { request.header("Authorization", "Bearer $it") }
+            }
             chain.proceed(request.build())
         }
         .build()
 
     val service: ReserveApi = Retrofit.Builder()
         .baseUrl(BASE_URL)
-        .client(client)
+        .client(http)
         .addConverterFactory(GsonConverterFactory.create())
         .build()
         .create(ReserveApi::class.java)
@@ -83,11 +118,13 @@ suspend fun <T> apiCall(block: suspend ReserveApi.() -> Response<ApiResult<T>>):
         if (res.isSuccessful && body?.ok == true && data != null) {
             Outcome.Ok(data)
         } else {
-            Outcome.Fail(
+            val fail = Outcome.Fail(
                 status = res.code(),
                 code = body?.error?.code ?: "http_${res.code()}",
                 message = body?.error?.message ?: fallbackMessage(res.code()),
             )
+            if (fail.sessionEnded && Api.token != null) Api.onSessionEnded?.invoke(fail.message)
+            fail
         }
     } catch (e: CancellationException) {
         throw e

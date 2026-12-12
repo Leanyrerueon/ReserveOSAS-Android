@@ -49,8 +49,12 @@ Deployed by FTP (WinSCP). The old InfinityFree site redirects everything to Host
 - **Networking:** Retrofit 3.0.0 + Gson converter, OkHttp 4.12.0 (versions in `gradle/libs.versions.toml`).
 - **Staying signed in:** DataStore Preferences 1.1.7; the token and the last known user are encrypted
   with an AES-GCM key in the Android Keystore (no extra security library).
-- **Navigation:** for now `MainActivity` picks the screen from `SessionState`. Add Navigation
-  Compose when screen 2 brings list → details.
+- **Navigation:** a small back stack of our own (`nav/Navigator.kt`, a `Destination` per screen),
+  no navigation library. `MainActivity` shows sign-in / forced password change from `SessionState`,
+  then the top of the stack. To add a screen: add a `Destination`, a branch in `ReserveApp`, and
+  set `opens` on its Home item.
+- **Documents:** PDFs are downloaded with the token into the cache (`documents/`) and opened in
+  the phone's PDF viewer through a FileProvider (`res/xml/file_paths.xml`); cleared on sign-out.
 - **No icon library:** Material 3 no longer ships the icons; buttons use text ("Show", "Hide").
 - **Theme:** the website's colours (`#16332a` green, `#f8f4ea` cream), dynamic colour off.
 
@@ -66,7 +70,12 @@ Deployed by FTP (WinSCP). The old InfinityFree site redirects everything to Host
 | `ui/auth/` | Sign-in and change-password screens |
 | `ui/home/` | Home; `HomeMenu.kt` lists what each role sees, with the screen number that builds it |
 | `ui/components/Common.kt` | Password field, button with spinner, message box |
-| `MainActivity.kt` | Chooses the screen from the session state; calls `refresh()` in `onResume` |
+| `nav/Navigator.kt` | `Destination`s and the back stack |
+| `requests/RequestsViewModel.kt` | Requests list (search, status filter, paging) and details, opening documents, endorsing |
+| `requests/DocumentFiles.kt` | Downloads a PDF (token sent to the API host only) and opens it |
+| `ui/requests/` | List and details screens; `RequestFormat.kt` = the website's labels, dates and badge colours |
+| `ui/components/RemoteImage.kt` | Loads a server image (QR code) without an image library |
+| `MainActivity.kt` | Chooses the screen from the session state and the back stack; calls `refresh()` in `onResume`; resets the stack and requests data on sign-out |
 
 Screens call the API only through `apiCall`, and show `Outcome.Fail.message` as is.
 - Setup guide for team members (GitHub, Android Studio, emulator/phone, first run):
@@ -110,9 +119,9 @@ that points into `.vscode\extensions`, restart Android Studio, run `.\gradlew --
 | # | Screen | Who | Main endpoints | Status |
 | --- | --- | --- | --- | --- |
 | 0 | API test screen | dev | `auth/login`, `me` | replaced by screen 1 |
-| 1 | Sign in, stay signed in (DataStore), change password, home by role | everyone | `auth/*`, `me` | written, to test on a phone |
-| 2 | My requests list and details | requesters, advisers | `requests`, `requests/show`, `documents/download` | **next** |
-| 3 | New request with PDFs, drafts | requesters | `form-options`, `requests`, `drafts` | |
+| 1 | Sign in, stay signed in (DataStore), change password, home by role | everyone | `auth/*`, `me` | done (tested on a phone) |
+| 2 | Requests list and details, open PDFs, adviser endorsement (OSAS: browse all) | everyone | `requests`, `requests/show`, `documents/download`, `requests/endorse` | written, to test on a phone |
+| 3 | New request with PDFs, drafts | requesters | `form-options`, `requests`, `drafts` | **next** |
 | 4 | Signed form upload, reschedule, cancel, resubmit | requesters | `requests/signed-form`, `reschedules`, `requests/cancel`, `requests/resubmit` | |
 | 5 | Notifications (with recycle bin) and notices | everyone | `notifications/*`, `notices` | |
 | 6 | QR scanner | guards, OSAS | `qr/verify` (no sign-in) | |
@@ -132,6 +141,9 @@ that points into `.vscode\extensions`, restart Android Studio, run `.\gradlew --
   `google-services.json`. The API base URL is not secret.
 - Test with **test accounts** only, typed into the app at run time.
 - On the lead's second PC the assistant has file access but no shell: the user runs git and Gradle.
+- Another PC (`C:\Users\Johnlean\Desktop\KOTLIN\ReserveOSAS-Android`): the assistant has a
+  Linux shell on the folders (no Android SDK, so no builds; git there doesn't see Windows'
+  `core.autocrlf`, so use `git -c core.autocrlf=true status`). Still only the user commits.
 
 ## Website side: things to know before changing it
 

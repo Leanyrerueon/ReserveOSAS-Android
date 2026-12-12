@@ -1,5 +1,6 @@
 package com.ucc.reserveosas.ui.home
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ucc.reserveosas.model.User
+import com.ucc.reserveosas.nav.Destination
 import com.ucc.reserveosas.ui.components.MessageBox
 
 @Composable
@@ -43,6 +45,7 @@ fun HomeScreen(
     onRetry: () -> Unit,
     onChangePassword: () -> Unit,
     onSignOut: () -> Unit,
+    onOpen: (Destination) -> Unit,
 ) {
     var confirmSignOut by remember { mutableStateOf(false) }
 
@@ -92,7 +95,7 @@ fun HomeScreen(
                 ) {
                     section.items.forEachIndexed { i, item ->
                         if (i > 0) HorizontalDivider()
-                        MenuRow(item, badge = badgeFor(item, user))
+                        MenuRow(item, badge = badgeFor(item, user)) { item.opens?.let(onOpen) }
                     }
                 }
             }
@@ -153,10 +156,13 @@ private fun UserHeader(user: User) {
 }
 
 @Composable
-private fun MenuRow(item: HomeItem, badge: Int) {
+private fun MenuRow(item: HomeItem, badge: Int, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = item.opens != null, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Column(Modifier.weight(1f)) {
             Text(item.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
@@ -176,7 +182,9 @@ private fun MenuRow(item: HomeItem, badge: Int) {
                 )
             }
         }
-        if (item.screen != null) {
+        if (item.opens != null) {
+            Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp))
+        } else if (item.screen != null) {
             Text(
                 "Soon",
                 style = MaterialTheme.typography.labelSmall,
