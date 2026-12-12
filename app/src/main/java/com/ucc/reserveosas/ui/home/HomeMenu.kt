@@ -32,7 +32,7 @@ object HomeMenu {
                     ),
                     HomeItem("New request", "File an activity request with its PDF documents", null, Destination.NewRequest(null)),
                     HomeItem("Drafts", "Finish a request you started here or on the website", null, Destination.Drafts),
-                    HomeItem("Reschedules", "Move an approved activity to another date", 4),
+                    HomeItem("Reschedules", "Move an approved activity to another date", null, Destination.Reschedules),
                 )
                 sections += HomeSection("Requests", requests)
             }

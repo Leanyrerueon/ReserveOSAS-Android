@@ -111,8 +111,16 @@ data class RequestDetail(
     val history: List<HistoryEntry>?,
     val reschedules: List<RescheduleEntry>?,
     val qr: QrInfo?,
+    /**
+     * The requester's declined request: its fields by their POST requests names (to resubmit); else JSON null.
+     * Typed JsonElement, not JsonObject: Gson turns a JSON null into JsonNull, which a JsonObject field
+     * can't hold (the whole answer would fail to parse). Use [editForm].
+     */
+    val edit_form: com.google.gson.JsonElement?,
     val permissions: RequestPermissions?,
-)
+) {
+    val editForm: com.google.gson.JsonObject? get() = edit_form?.takeIf { it.isJsonObject }?.asJsonObject
+}
 
 data class AdviserAccount(val id: Int, val full_name: String?)
 
@@ -234,14 +242,75 @@ data class DraftSummary(
     val title: String?,
     val updated_at: String?,
     val documents: List<DraftDocument>?,
-    /** The saved fields by their POST requests names; values may be text or numbers. */
-    val form: com.google.gson.JsonObject?,
+    /** The saved fields by their POST requests names; values may be text or numbers. Use [formObject]. */
+    val form: com.google.gson.JsonElement?,
     /** POST drafts only: a chosen PDF that was not kept (too big, not a PDF), or null. */
     val file_warning: String?,
-)
+) {
+    val formObject: com.google.gson.JsonObject? get() = form?.takeIf { it.isJsonObject }?.asJsonObject
+}
 
 data class DraftDocument(val type: String, val label: String?, val name: String?, val size_kb: Int?)
 
 data class IdBody(val id: Int)
 
 data class Deleted(val id: Int?, val deleted: Boolean?)
+
+// ---- Requester actions (screen 4): cancel, signed form, resubmit, reschedules ----
+
+data class CancelResult(val id: Int?, val status: String?, val closed_pending_reschedule: Boolean?)
+
+/** POST requests/signed-form and POST requests/resubmit: a [message] to show. */
+data class ActionResult(val request_id: Int?, val document_id: Int?, val status: String?, val message: String?)
+
+/** GET reschedules. */
+data class RescheduleOverview(
+    val eligible: List<EligibleActivity>?,
+    val pending: List<PendingReschedule>?,
+    val reasons: List<String>?,
+    val other_reason: String?,
+    val details_max: Int?,
+    val max_reschedules: Int?,
+)
+
+/** An approved activity that can be moved now. If [is_multi_day], a new end date is required. */
+data class EligibleActivity(
+    val request_id: Int,
+    val reference_code: String?,
+    val title: String?,
+    val venue: String?,
+    val is_off_campus: Boolean?,
+    val activity_date: String?,
+    val end_date: String?,
+    val start_time: String?,
+    val end_time: String?,
+    val is_multi_day: Boolean,
+)
+
+data class PendingReschedule(
+    val id: Int,
+    val request_id: Int,
+    val reference_code: String?,
+    val title: String?,
+    val venue: String?,
+    val current: Schedule?,
+    val requested: Schedule?,
+    val reason: String?,
+    val reason_details: String?,
+    val submission_date: String?,
+)
+
+data class Schedule(val date: String?, val end_date: String?, val start_time: String?, val end_time: String?)
+
+/** POST reschedules. Null values are left out of the JSON. */
+data class RescheduleBody(
+    val request_id: Int,
+    val new_date: String,
+    val new_end_date: String?,
+    val new_start_time: String,
+    val new_end_time: String,
+    val reason: String,
+    val reason_details: String?,
+)
+
+data class RescheduleResult(val id: Int?, val request_id: Int?, val status: String?)

@@ -3,7 +3,12 @@ package com.ucc.reserveosas
 import com.google.gson.Gson
 import com.google.gson.JsonParseException
 import com.ucc.reserveosas.model.ApiResult
+import com.ucc.reserveosas.model.ActionResult
+import com.ucc.reserveosas.model.CancelResult
 import com.ucc.reserveosas.model.ChangePasswordBody
+import com.ucc.reserveosas.model.RescheduleBody
+import com.ucc.reserveosas.model.RescheduleOverview
+import com.ucc.reserveosas.model.RescheduleResult
 import com.ucc.reserveosas.model.Deleted
 import com.ucc.reserveosas.model.DraftList
 import com.ucc.reserveosas.model.DraftSummary
@@ -71,6 +76,20 @@ interface ReserveApi {
         @Part parts: List<MultipartBody.Part>,
     ): Response<ApiResult<DraftSummary>>
     @POST("drafts/delete") suspend fun deleteDraft(@Body body: IdBody): Response<ApiResult<Deleted>>
+
+    // Requester actions (screen 4).
+    @POST("requests/cancel") suspend fun cancelRequest(@Body body: IdBody): Response<ApiResult<CancelResult>>
+    @Multipart @POST("requests/signed-form") suspend fun uploadSignedForm(
+        @PartMap fields: Map<String, @JvmSuppressWildcards RequestBody>,
+        @Part parts: List<MultipartBody.Part>,
+    ): Response<ApiResult<ActionResult>>
+    @Multipart @POST("requests/resubmit") suspend fun resubmitRequest(
+        @PartMap fields: Map<String, @JvmSuppressWildcards RequestBody>,
+        @Part parts: List<MultipartBody.Part>,
+    ): Response<ApiResult<ActionResult>>
+    @GET("reschedules") suspend fun reschedules(): Response<ApiResult<RescheduleOverview>>
+    @POST("reschedules") suspend fun requestReschedule(@Body body: RescheduleBody): Response<ApiResult<RescheduleResult>>
+    @POST("reschedules/withdraw") suspend fun withdrawReschedule(@Body body: IdBody): Response<ApiResult<RescheduleResult>>
 
     /** A document's `download_url` (the PDF itself, not JSON). */
     @Streaming @GET suspend fun download(@Url url: String): Response<ResponseBody>

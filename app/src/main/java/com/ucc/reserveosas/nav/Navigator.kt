@@ -11,6 +11,10 @@ sealed interface Destination {
     /** [draftId] null = a new, empty form. */
     data class NewRequest(val draftId: Int?) : Destination
     data object Drafts : Destination
+    data object Reschedules : Destination
+    data class RescheduleForm(val requestId: Int) : Destination
+    /** A declined request opened in the New Request form, to fix and resubmit. */
+    data class Resubmit(val requestId: Int) : Destination
 }
 
 /**
@@ -29,6 +33,14 @@ class Navigator : ViewModel() {
     /** Replaces the current screen (e.g. the filled-in form by the new request's details). */
     fun replace(destination: Destination) {
         if (stack.size <= 1) stack.add(destination) else stack[stack.lastIndex] = destination
+    }
+
+    /**
+     * Closes the current screen and shows [destination]: goes back if it is the screen underneath
+     * (e.g. a form opened from those details), otherwise replaces the current screen with it.
+     */
+    fun finishTo(destination: Destination) {
+        if (stack.size >= 2 && stack[stack.lastIndex - 1] == destination) back() else replace(destination)
     }
 
     /** Returns false when already at Home (the system back then closes the app). */
