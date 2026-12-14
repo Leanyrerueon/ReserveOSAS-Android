@@ -25,6 +25,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ucc.reserveosas.Api
 import com.ucc.reserveosas.model.RequestDetail
+import com.ucc.reserveosas.model.ReviewOptions
 import com.ucc.reserveosas.model.RequestDocument
 import com.ucc.reserveosas.requests.DocumentFiles
 import com.ucc.reserveosas.requests.RequestsViewModel
@@ -57,6 +59,8 @@ import com.ucc.reserveosas.ui.components.MessageBox
 import com.ucc.reserveosas.ui.components.RemoteImage
 import com.ucc.reserveosas.ui.components.ScreenHeader
 import com.ucc.reserveosas.ui.components.TermsBlock
+import com.ucc.reserveosas.ui.review.CancelActivityDialog
+import com.ucc.reserveosas.ui.review.ReasonDialog
 
 /**
  * Screen 2b: one request (GET requests/show), its documents, QR code, history, endorsing, and the
@@ -72,6 +76,8 @@ fun RequestDetailScreen(
     onBack: () -> Unit,
     onReschedule: (Int) -> Unit,
     onResubmit: (Int) -> Unit,
+    /** OSAS only (screen 7): the reason lists for the review actions; null for everyone else. */
+    reviewOptions: ReviewOptions? = null,
 ) {
     LaunchedEffect(id) { vm.openDetail(id) }
     val d = vm.detail?.takeIf { it.id == id }
@@ -92,7 +98,7 @@ fun RequestDetailScreen(
                     modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 ) {
                     when {
-                        d != null -> DetailContent(vm, d, isOwner = d.submitted_by_email.equals(userEmail, ignoreCase = true), terms, onReschedule, onResubmit)
+                        d != null -> DetailContent(vm, d, isOwner = d.submitted_by_email.equals(userEmail, ignoreCase = true), terms, onReschedule, onResubmit, reviewOptions)
                         vm.detailError != null -> Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -119,6 +125,7 @@ private fun DetailContent(
     terms: List<String>?,
     onReschedule: (Int) -> Unit,
     onResubmit: (Int) -> Unit,
+    reviewOptions: ReviewOptions?,
 ) {
     val context = LocalContext.current
     val uri = LocalUriHandler.current
@@ -220,11 +227,25 @@ private fun DetailContent(
     }
 
     val docs = d.documents.orEmpty()
+    // OSAS checks each item while the request is under review: only the latest file of an item can be ticked.
+    val checkable: Set<Int> = if (p?.review_documents == true) {
+        docs.filter { it.type != "signed_form" }.groupBy { it.type }.values.map { list -> list.maxBy { it.id }.id }.toSet()
+    } else emptySet()
     Section("Documents (${docs.size})") {
         if (docs.isEmpty()) Text("No documents attached.", style = MaterialTheme.typography.bodyMedium)
+        if (checkable.isNotEmpty()) {
+            val done = docs.count { it.id in checkable && it.verified }
+            SmallText("Open each PDF and tick it when it is valid ($done of ${checkable.size} verified). Pre-approval needs every item verified.")
+        }
         docs.forEachIndexed { i, doc ->
             if (i > 0) HorizontalDivider(Modifier.padding(vertical = 6.dp))
-            DocumentRow(doc, downloading = vm.downloadingId == doc.id) {
+            DocumentRow(
+                doc,
+                downloading = vm.downloadingId == doc.id,
+                verifying = vm.actionBusy == "verify:${doc.id}",
+                onVerify = if (doc.id in checkable) { checked -> vm.verifyDocument(doc.id, checked) } else null,
+                verifyEnabled = vm.actionBusy == null,
+            ) {
                 vm.downloadDocument(doc) { file -> DocumentFiles.open(context, file)?.let(vm::showActionError) }
             }
         }
@@ -270,22 +291,114 @@ private fun DetailContent(
 
     if (p?.cancel == true) CancelButton(vm)
 
-    // OSAS review actions come with screen 7: until then, the same page on the website.
-    val osas = p != null && (p.review_documents || p.pre_approve || p.decline || p.accept_scan || p.return_scan ||
-        p.revoke || p.office_cancel)
-    if (osas) {
-        Section("OSAS actions") {
-            Text(
-                "Reviewing, pre-approving, declining and the signed-form check are coming to the app. " +
-                    "Until then, use this request's page on the website.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            OutlinedButton(
-                onClick = { uri.openUri(Api.WEB_URL + "activities/details?id=${d.id}") },
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            ) { Text("Open on the website") }
+    // OSAS review actions (screen 7).
+    if (p != null && (p.pre_approve || p.decline || p.accept_scan || p.return_scan || p.revoke || p.office_cancel)) {
+        OsasActions(vm, d, reviewOptions)
+    }
+}
+
+/** The review buttons OSAS may use on this request right now (from `permissions`). */
+@Composable
+private fun OsasActions(vm: RequestsViewModel, d: RequestDetail, options: ReviewOptions?) {
+    val p = d.permissions ?: return
+    var dialog by rememberSaveable { mutableStateOf<String?>(null) }
+    val busy = vm.actionBusy != null
+    val other = options?.other_reason ?: "Others"
+    val detailsMax = options?.details_max ?: 500
+
+    Section("OSAS review") {
+        if (p.pre_approve || p.decline) {
+            SmallText("Pre-approving lets the requester print the form for wet signatures; the date and venue are checked again first.")
+            if (p.pre_approve) {
+                BusyButton(
+                    text = if (vm.actionBusy == "decide") "Saving…" else "Pre-approve",
+                    busy = vm.actionBusy == "decide",
+                    enabled = !busy,
+                    onClick = { dialog = "pre_approve" },
+                )
+            }
+            if (p.decline) {
+                OutlinedButton(onClick = { dialog = "decline" }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text("Decline", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+        if (p.accept_scan || p.return_scan) {
+            SmallText("The requester uploaded the wet-signed form. Open it under Documents (Signed request form) before deciding.")
+            if (p.accept_scan) {
+                BusyButton(
+                    text = if (vm.actionBusy == "sign") "Saving…" else "Accept signed form",
+                    busy = vm.actionBusy == "sign",
+                    enabled = !busy,
+                    onClick = { dialog = "accept" },
+                )
+            }
+            if (p.return_scan) {
+                OutlinedButton(onClick = { dialog = "return" }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text("Return the scan")
+                }
+            }
+        }
+        if (p.revoke) {
+            OutlinedButton(onClick = { dialog = "revoke" }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Text(if (vm.actionBusy == "revoke") "Revoking…" else "Revoke pre-approval", color = MaterialTheme.colorScheme.error)
+            }
+        }
+        if (p.office_cancel) {
+            OutlinedButton(onClick = { dialog = "cancel" }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Text(if (vm.actionBusy == "office-cancel") "Cancelling…" else "Cancel this activity", color = MaterialTheme.colorScheme.error)
+            }
+        }
+        if (options == null && (p.decline || p.return_scan || p.revoke || p.office_cancel)) {
+            SmallText("Loading the reason lists…")
         }
     }
+
+    val close = { dialog = null }
+    when (dialog) {
+        "pre_approve" -> ConfirmDialog(
+            "Pre-approve this request?",
+            "The requester is notified and can print the request form for wet signatures.",
+            "Pre-approve", onConfirm = { close(); vm.preApprove() }, onDismiss = close,
+        )
+        "accept" -> ConfirmDialog(
+            "Accept the signed form?",
+            "The activity becomes approved and its QR code is issued.",
+            "Accept", onConfirm = { close(); vm.acceptScan() }, onDismiss = close,
+        )
+        "decline" -> if (options != null) ReasonDialog(
+            "Decline this request?", "The requester can fix it and resubmit it with the same reference code.",
+            options.decline_reasons.orEmpty(), other, detailsMax, "Decline",
+            onConfirm = { reason, details -> close(); vm.decline(reason, details) }, onDismiss = close,
+        )
+        "return" -> if (options != null) ReasonDialog(
+            "Return the scan?",
+            "The requester gets ${options.scan_return_grace_days ?: 2} more days to upload a new scan.",
+            options.scan_return_reasons.orEmpty(), other, detailsMax, "Return",
+            onConfirm = { reason, details -> close(); vm.returnScan(reason, details) }, onDismiss = close,
+        )
+        "revoke" -> if (options != null) ReasonDialog(
+            "Revoke the pre-approval?", "The request is declined and the venue is freed.",
+            options.decline_reasons.orEmpty(), other, detailsMax, "Revoke",
+            onConfirm = { reason, details -> close(); vm.revoke(reason, details) }, onDismiss = close,
+        )
+        "cancel" -> if (options != null) CancelActivityDialog(
+            options.cancel_categories.orEmpty(),
+            onConfirm = { category, reason -> close(); vm.officeCancel(category, reason) },
+            onDismiss = close,
+        )
+    }
+}
+
+@Composable
+private fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(confirm) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** Pre-approved: get the form, print and wet-sign it, then upload the scan (POST requests/signed-form). */
@@ -417,7 +530,15 @@ private fun EndorseCard(vm: RequestsViewModel) {
 }
 
 @Composable
-private fun DocumentRow(doc: RequestDocument, downloading: Boolean, onOpen: () -> Unit) {
+private fun DocumentRow(
+    doc: RequestDocument,
+    downloading: Boolean,
+    verifying: Boolean = false,
+    /** OSAS while reviewing: tick the file as valid (null = not checkable). */
+    onVerify: ((Boolean) -> Unit)? = null,
+    verifyEnabled: Boolean = true,
+    onOpen: () -> Unit,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().clickable(enabled = !downloading, onClick = onOpen).padding(vertical = 4.dp),
@@ -435,6 +556,13 @@ private fun DocumentRow(doc: RequestDocument, downloading: Boolean, onOpen: () -
             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         } else {
             Text("Open", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+        }
+        if (onVerify != null) {
+            if (verifying) {
+                CircularProgressIndicator(Modifier.padding(start = 12.dp).size(20.dp), strokeWidth = 2.dp)
+            } else {
+                Checkbox(checked = doc.verified, onCheckedChange = onVerify, enabled = verifyEnabled)
+            }
         }
     }
 }

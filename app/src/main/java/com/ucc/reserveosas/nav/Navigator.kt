@@ -19,6 +19,8 @@ sealed interface Destination {
     data object NotificationBin : Destination
     data object Notices : Destination
     data object QrScanner : Destination
+    /** OSAS Manage Requests; [tab] is "review", "signing" or "reschedules". */
+    data class ReviewQueue(val tab: String) : Destination
 }
 
 /**
