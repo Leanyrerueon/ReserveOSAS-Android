@@ -50,7 +50,7 @@ class NewRequestViewModel(app: Application) : AndroidViewModel(app) {
             when (val r = apiCall { formOptions() }) {
                 is Outcome.Ok -> {
                     options = r.data
-                    r.data.locked_campus_id?.let { campusId = it }
+                    if (!officeMode) r.data.locked_campus_id?.let { campusId = it }
                 }
                 is Outcome.Fail -> optionsError = r.message
             }
@@ -94,6 +94,13 @@ class NewRequestViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var resubmitReference by mutableStateOf<String?>(null)
         private set
+    /**
+     * OSAS files for an organizer (screen 7b, POST review/office-requests): no lead time, no drafts,
+     * no adviser account; saved as pre-approved. [officeCampusId] locks staff to their own campus.
+     */
+    var officeMode by mutableStateOf(false)
+        private set
+    private var officeCampusId: Int? = null
     var formLoading by mutableStateOf(false)
         private set
     var submitting by mutableStateOf(false)
@@ -122,6 +129,20 @@ class NewRequestViewModel(app: Application) : AndroidViewModel(app) {
         clearForm()
         if (id != null) loadDraft(id)
     }
+
+    /** Opens an empty form for OSAS to file a request for an organizer; [lockedCampusId] for staff, null for the Super Admin. */
+    fun openOffice(lockedCampusId: Int?) {
+        loadOptions()
+        if (openedKey == "office") return
+        openedKey = "office"
+        clearForm()
+        officeMode = true
+        officeCampusId = lockedCampusId
+        campusId = lockedCampusId
+    }
+
+    /** True when the campus can't be changed (requesters other than advisers, and OSAS staff filing). */
+    val campusLocked: Boolean get() = if (officeMode) officeCampusId != null else options?.locked_campus_id != null
 
     /** Opens the declined request [id] in the form, to fix and resubmit it. */
     fun openResubmit(id: Int) {
@@ -160,6 +181,7 @@ class NewRequestViewModel(app: Application) : AndroidViewModel(app) {
         startTime = "08:00"; endTime = "10:00"; participants = ""; offCampus = false; agreeTerms = false
         campusId = options?.locked_campus_id
         picked.clear(); draftDocs.clear(); draftId = null; resubmitId = null; resubmitReference = null
+        officeMode = false; officeCampusId = null
         error = null; notice = null; submitted = null
         PdfPicker.clear(getApplication<Application>())
     }
@@ -209,7 +231,8 @@ class NewRequestViewModel(app: Application) : AndroidViewModel(app) {
     val venues: List<VenueOption> get() = campusId?.let { options?.venues_by_campus?.get(it.toString()) }.orEmpty()
 
     /** Adviser accounts of the chosen campus (the server only accepts those). */
-    val advisers: List<AdviserOption> get() = options?.advisers.orEmpty().filter { it.campus_id == campusId }
+    val advisers: List<AdviserOption>
+        get() = if (officeMode) emptyList() else options?.advisers.orEmpty().filter { it.campus_id == campusId }
 
     /** The PDF slots for the current on/off-campus choice. */
     val requiredDocuments: List<RequiredDocument>
@@ -227,18 +250,22 @@ class NewRequestViewModel(app: Application) : AndroidViewModel(app) {
         get() = if (offCampus) options?.rules?.lead_time_off_campus_days ?: 30 else options?.rules?.lead_time_on_campus_days ?: 14
 
     /** The dates the picker allows: from the lead time to the furthest month ahead. */
-    val earliestDate: LocalDate get() = LocalDate.now().plusDays(leadDays.toLong())
+    val earliestDate: LocalDate get() = if (officeMode) LocalDate.now() else LocalDate.now().plusDays(leadDays.toLong())
     val latestDate: LocalDate get() = LocalDate.now().plusMonths((options?.rules?.max_advance_months ?: 12).toLong())
 
     fun selectCampus(id: Int) {
-        if (options?.locked_campus_id != null) return
+        if (campusLocked) return
         campusId = id
         if (adviserUserId != null && advisers.none { it.id == adviserUserId }) adviserUserId = null
     }
 
     fun setOffCampusChoice(value: Boolean) {
         offCampus = value
-        notice = if (value) "Off-campus activities need $leadDays days' notice and ${requiredDocuments.size} attachments." else null
+        notice = when {
+            !value -> null
+            officeMode -> "Off-campus activities need ${requiredDocuments.size} attachments."
+            else -> "Off-campus activities need $leadDays days' notice and ${requiredDocuments.size} attachments."
+        }
     }
 
     fun selectType(name: String) {
@@ -300,7 +327,16 @@ class NewRequestViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val fields = formFields(forDraft = false)
             val resubmitting = resubmitId
-            val done: Pair<Int, String>? = if (resubmitting != null) {
+            val done: Pair<Int, String>? = if (officeMode) {
+                when (val r = apiCall { officeRequest(fields, fileParts()) }) {
+                    is Outcome.Ok -> {
+                        val id = r.data.request_id
+                        if (id == null) { error = r.data.message ?: "The request was filed."; null }
+                        else id to (r.data.message ?: "Request ${r.data.reference_code ?: ""} was filed as pre-approved.")
+                    }
+                    is Outcome.Fail -> { error = r.message; null }
+                }
+            } else if (resubmitting != null) {
                 when (val r = apiCall { resubmitRequest(fields, fileParts()) }) {
                     is Outcome.Ok -> resubmitting to (r.data.message ?: "Your request was sent for review again.")
                     is Outcome.Fail -> { error = r.message; null }

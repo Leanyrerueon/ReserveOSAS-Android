@@ -7,6 +7,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ucc.reserveosas.Outcome
 import com.ucc.reserveosas.apiCall
+import com.ucc.reserveosas.model.BulkCancelBody
+import com.ucc.reserveosas.model.BulkItem
+import com.ucc.reserveosas.model.BulkSkipped
 import com.ucc.reserveosas.model.PendingReschedule
 import com.ucc.reserveosas.model.QueueCounts
 import com.ucc.reserveosas.model.QueueItem
@@ -14,6 +17,7 @@ import com.ucc.reserveosas.model.RescheduleDecisionBody
 import com.ucc.reserveosas.model.ReviewOptions
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 /**
  * Screen 7: the website's Manage Requests for OSAS: To review (submitted), For signing
@@ -162,11 +166,104 @@ class ReviewViewModel : ViewModel() {
         message = null
     }
 
+    // ---------- Bulk cancel (screen 7b) ----------
+    var bulkFrom by mutableStateOf(LocalDate.now().toString())
+        private set
+    var bulkTo by mutableStateOf(LocalDate.now().toString())
+        private set
+    var bulkItems by mutableStateOf<List<BulkItem>>(emptyList())
+        private set
+    /** The activities ticked for cancelling (all of them after each preview). */
+    var bulkSelected by mutableStateOf<Set<Int>>(emptySet())
+        private set
+    var bulkTruncated by mutableStateOf(false)
+        private set
+    var bulkLoading by mutableStateOf(false)
+        private set
+    var bulkCancelling by mutableStateOf(false)
+        private set
+    var bulkError by mutableStateOf<String?>(null)
+        private set
+    var bulkMessage by mutableStateOf<String?>(null)
+        private set
+    var bulkSkipped by mutableStateOf<List<BulkSkipped>>(emptyList())
+        private set
+    private var bulkLoaded = false
+
+    fun openBulk() {
+        loadOptions()
+        if (!bulkLoaded) loadBulk()
+    }
+
+    fun setBulkRange(from: String, to: String) {
+        bulkFrom = from
+        bulkTo = if (to < from) from else to
+        loadBulk()
+    }
+
+    /** GET review/bulk-cancel: what in the range can still be cancelled. */
+    fun loadBulk() {
+        if (bulkLoading) return
+        bulkLoading = true
+        bulkError = null
+        viewModelScope.launch {
+            when (val r = apiCall { bulkPreview(bulkFrom, bulkTo, campusId) }) {
+                is Outcome.Ok -> {
+                    bulkItems = r.data.items.orEmpty()
+                    bulkSelected = bulkItems.map { it.id }.toSet()
+                    bulkTruncated = r.data.truncated == true
+                    bulkLoaded = true
+                }
+                is Outcome.Fail -> bulkError = r.message
+            }
+            bulkLoading = false
+        }
+    }
+
+    fun toggleBulk(id: Int) {
+        bulkSelected = if (id in bulkSelected) bulkSelected - id else bulkSelected + id
+    }
+
+    fun selectAllBulk(all: Boolean) {
+        bulkSelected = if (all) bulkItems.map { it.id }.toSet() else emptySet()
+    }
+
+    /** POST review/bulk-cancel: cancels the ticked activities; changed ones come back as skipped. */
+    fun bulkCancel(category: String, reason: String) {
+        if (bulkCancelling || bulkSelected.isEmpty()) return
+        bulkCancelling = true
+        bulkError = null
+        bulkMessage = null
+        bulkSkipped = emptyList()
+        viewModelScope.launch {
+            val body = BulkCancelBody(bulkSelected.toList(), category, reason.trim(), bulkFrom, bulkTo, campusId)
+            when (val r = apiCall { bulkCancel(body) }) {
+                is Outcome.Ok -> {
+                    bulkMessage = r.data.message ?: "The selected activities were cancelled."
+                    bulkSkipped = r.data.skipped.orEmpty()
+                }
+                is Outcome.Fail -> bulkError = r.message
+            }
+            bulkCancelling = false
+            bulkLoaded = false
+            loadBulk()
+        }
+    }
+
+    fun clearBulkMessages() {
+        bulkError = null
+        bulkMessage = null
+        bulkSkipped = emptyList()
+    }
+
     /** On sign-out: forget everything. */
     fun reset() {
         job?.cancel()
         options = null; tab = "review"; campusId = null; openedFrom = null
         items = emptyList(); reschedules = emptyList(); counts = null
         loading = false; refreshing = false; error = null; message = null; decidingId = null
+        bulkFrom = LocalDate.now().toString(); bulkTo = bulkFrom; bulkItems = emptyList(); bulkSelected = emptySet()
+        bulkTruncated = false; bulkLoading = false; bulkCancelling = false; bulkError = null; bulkMessage = null
+        bulkSkipped = emptyList(); bulkLoaded = false
     }
 }

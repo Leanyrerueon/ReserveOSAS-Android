@@ -42,6 +42,7 @@ import com.ucc.reserveosas.ui.qr.QrScannerScreen
 import com.ucc.reserveosas.ui.requests.RequestDetailScreen
 import com.ucc.reserveosas.ui.reschedule.RescheduleFormScreen
 import com.ucc.reserveosas.ui.reschedule.ReschedulesScreen
+import com.ucc.reserveosas.ui.review.BulkCancelScreen
 import com.ucc.reserveosas.ui.review.ReviewQueueScreen
 import com.ucc.reserveosas.ui.requests.RequestListScreen
 import com.ucc.reserveosas.ui.theme.ReserveOSASTheme
@@ -202,6 +203,22 @@ fun ReserveApp(
                         onResubmit = { nav.open(Destination.Resubmit(it)) },
                         reviewOptions = if (isOsas) review.options else null,
                     )
+
+                    Destination.OfficeRequest -> NewRequestScreen(
+                        vm = newRequest,
+                        draftId = null,
+                        office = true,
+                        // Staff file for their own campus; the Super Admin for any.
+                        officeCampusId = if (role == "osas_staff") s.user.campus_id else null,
+                        onBack = { nav.back() },
+                        onDone = { requestId, message ->
+                            requests.markStale()
+                            requests.openDetail(requestId, message)
+                            nav.replace(Destination.RequestDetail(requestId))
+                        },
+                    )
+
+                    Destination.BulkCancel -> BulkCancelScreen(vm = review, onBack = { nav.back() })
 
                     is Destination.ReviewQueue -> ReviewQueueScreen(
                         vm = review,

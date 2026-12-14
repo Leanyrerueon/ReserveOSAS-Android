@@ -71,18 +71,18 @@ fun CancelActivityDialog(
     categories: List<KeyLabel>,
     onConfirm: (category: String, reason: String) -> Unit,
     onDismiss: () -> Unit,
+    title: String = "Cancel this activity?",
+    text: String = "The requester is notified (in the app and by email) and the venue is freed. This can't be undone.",
+    confirmLabel: String = "Cancel activity",
 ) {
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var reason by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Cancel this activity?") },
+        title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    "The requester is notified (in the app and by email) and the venue is freed. This can't be undone.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Text(text, style = MaterialTheme.typography.bodyMedium)
                 DropdownField(
                     label = "Category",
                     selectedText = categories.firstOrNull { it.key == category }?.label ?: "",
@@ -105,7 +105,7 @@ fun CancelActivityDialog(
             TextButton(
                 onClick = { category?.let { onConfirm(it, reason) } },
                 enabled = category != null && reason.isNotBlank(),
-            ) { Text("Cancel activity") }
+            ) { Text(confirmLabel) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Keep it") } },
     )
