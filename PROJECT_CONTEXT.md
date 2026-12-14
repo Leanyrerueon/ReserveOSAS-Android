@@ -82,6 +82,9 @@ Deployed by FTP (WinSCP). The old InfinityFree site redirects everything to Host
 | `ui/components/FormFields.kt` | Dropdown field, date picker field (allowed range), time field (hour : minute AM/PM, 15-minute steps) |
 | `reschedule/RescheduleViewModel.kt` | Reschedules list (eligible, pending, withdraw) and the reschedule form |
 | `ui/reschedule/` | Reschedules and Reschedule form screens |
+| `notifications/NotificationsViewModel.kt` | Notifications (paging, read, delete), recycle bin (restore, purge), Updates & Notices; unread counts feed the Home badges |
+| `notifications/NotificationFormat.kt` | The website's NotificationPresenter: colour, date groups, "when" text, the request a notification names |
+| `ui/notifications/` | Notifications, Recycle bin and Updates & Notices screens |
 | `ui/components/Terms.kt` | Terms of Agreement block (server text from form-options, built-in copy as fallback) |
 | `ui/components/RemoteImage.kt` | Loads a server image (QR code) without an image library |
 | `MainActivity.kt` | Chooses the screen from the session state and the back stack; calls `refresh()` in `onResume`; resets the stack and requests data on sign-out |
@@ -131,9 +134,9 @@ that points into `.vscode\extensions`, restart Android Studio, run `.\gradlew --
 | 1 | Sign in, stay signed in (DataStore), change password, home by role | everyone | `auth/*`, `me` | done (tested on a phone) |
 | 2 | Requests list and details, open PDFs, adviser endorsement (OSAS: browse all) | everyone | `requests`, `requests/show`, `documents/download`, `requests/endorse` | done (tested on a phone) |
 | 3 | New request with PDFs, drafts | requesters | `form-options`, `requests`, `drafts` | done (tested on a phone) |
-| 4 | Signed form upload, reschedule, cancel, resubmit | requesters | `requests/signed-form`, `reschedules`, `requests/cancel`, `requests/resubmit`, `requests/print` | written, to test on a phone |
-| 5 | Notifications (with recycle bin) and notices | everyone | `notifications/*`, `notices` | **next** |
-| 6 | QR scanner | guards, OSAS | `qr/verify` (no sign-in) | |
+| 4 | Signed form upload, reschedule, cancel, resubmit | requesters | `requests/signed-form`, `reschedules`, `requests/cancel`, `requests/resubmit`, `requests/print` | done (tested on a phone) |
+| 5 | Notifications (with recycle bin) and notices | everyone | `notifications/*`, `notices` | written, to test on a phone |
+| 6 | QR scanner | guards, OSAS | `qr/verify` (no sign-in) | **next** |
 | 7 | Review queue and actions | OSAS staff | `review/*` | |
 | 8 | Reports, Super Admin pages | OSAS, Super Admin | `reports`, `admin/*` | |
 | 9 | Calendar, profile | everyone | `calendar/events`, `profile/*` | |
@@ -168,3 +171,8 @@ that points into `.vscode\extensions`, restart Android Studio, run `.\gradlew --
 - Hostinger's firewall blocks SQL sent through the web database tool (Adminer); database changes
   are applied with migration files (`htdocs/database/migrations/`).
 - Website files are uploaded to Hostinger by FTP after each change; there is no automatic deploy.
+- Upload `vendor/` **whole** (about 540 files, 12 MB) whenever it changes: a partial copy broke the
+  request-form PDF on Hostinger ("Class Dompdf\Options not found") while every other page worked.
+- Server errors (a 500, "Something went wrong") are logged to `storage/logs/php-errors.log` on the
+  host (set in `config/errors.php`; `storage/` is blocked from the web). Download it with WinSCP and
+  read the newest "Uncaught" / "Fatal" line.

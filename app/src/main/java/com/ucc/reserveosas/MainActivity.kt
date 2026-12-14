@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import com.ucc.reserveosas.nav.Destination
 import com.ucc.reserveosas.nav.Navigator
 import com.ucc.reserveosas.newrequest.NewRequestViewModel
+import com.ucc.reserveosas.notifications.NotificationsViewModel
 import com.ucc.reserveosas.requests.RequestsViewModel
 import com.ucc.reserveosas.reschedule.RescheduleViewModel
 import com.ucc.reserveosas.session.SessionState
@@ -29,6 +30,9 @@ import com.ucc.reserveosas.ui.auth.SignInScreen
 import com.ucc.reserveosas.ui.home.HomeScreen
 import com.ucc.reserveosas.ui.newrequest.DraftsScreen
 import com.ucc.reserveosas.ui.newrequest.NewRequestScreen
+import com.ucc.reserveosas.ui.notifications.NoticesScreen
+import com.ucc.reserveosas.ui.notifications.NotificationBinScreen
+import com.ucc.reserveosas.ui.notifications.NotificationsScreen
 import com.ucc.reserveosas.ui.requests.RequestDetailScreen
 import com.ucc.reserveosas.ui.reschedule.RescheduleFormScreen
 import com.ucc.reserveosas.ui.reschedule.ReschedulesScreen
@@ -41,13 +45,14 @@ class MainActivity : ComponentActivity() {
     private val requests: RequestsViewModel by viewModels()
     private val newRequest: NewRequestViewModel by viewModels()
     private val reschedule: RescheduleViewModel by viewModels()
+    private val notifications: NotificationsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             ReserveOSASTheme {
-                ReserveApp(session, nav, requests, newRequest, reschedule)
+                ReserveApp(session, nav, requests, newRequest, reschedule, notifications)
             }
         }
     }
@@ -67,6 +72,7 @@ fun ReserveApp(
     requests: RequestsViewModel,
     newRequest: NewRequestViewModel,
     reschedule: RescheduleViewModel,
+    notifications: NotificationsViewModel,
 ) {
     val state by session.state.collectAsState()
 
@@ -77,12 +83,21 @@ fun ReserveApp(
             requests.reset()
             newRequest.reset()
             reschedule.reset()
+            notifications.reset()
         }
     }
 
     // The PDF size limit comes with the form options; the signed-form upload uses it too.
     LaunchedEffect(newRequest.options) {
         newRequest.options?.rules?.document_max_size_mb?.let { requests.maxUploadMb = it }
+    }
+
+    // Unread counts changed on the notification screens: update the Home badges right away.
+    LaunchedEffect(notifications.unread) {
+        notifications.unread?.let { session.updateUnread(notifications = it) }
+    }
+    LaunchedEffect(notifications.unreadNotices) {
+        notifications.unreadNotices?.let { session.updateUnread(notices = it) }
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -174,6 +189,23 @@ fun ReserveApp(
                             nav.finishTo(Destination.RequestDetail(requestId))   // Its details, with the new status.
                         },
                     )
+
+                    Destination.Notifications -> NotificationsScreen(
+                        vm = notifications,
+                        onBack = { nav.back() },
+                        onOpenBin = { nav.open(Destination.NotificationBin) },
+                        onOpenRequest = { ref ->
+                            requests.openDetailByRef(
+                                ref,
+                                onFound = { nav.open(Destination.RequestDetail(it)) },
+                                onError = notifications::showError,
+                            )
+                        },
+                    )
+
+                    Destination.NotificationBin -> NotificationBinScreen(vm = notifications, onBack = { nav.back() })
+
+                    Destination.Notices -> NoticesScreen(vm = notifications, onBack = { nav.back() })
 
                     Destination.Reschedules -> ReschedulesScreen(
                         vm = reschedule,

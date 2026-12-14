@@ -314,3 +314,63 @@ data class RescheduleBody(
 )
 
 data class RescheduleResult(val id: Int?, val request_id: Int?, val status: String?)
+
+// ---- Notifications and notices (screen 5) ----
+
+/** GET notifications. */
+data class NotificationPage(
+    val items: List<NotificationItem>?,
+    val unread: Int?,
+    val page: Int,
+    val per_page: Int,
+    val total: Int,
+    val total_pages: Int,
+)
+
+data class NotificationItem(
+    val id: Int,
+    val title: String?,
+    val message: String?,
+    val is_read: Boolean,
+    val created_at: String?,
+)
+
+/** GET notifications/bin: deleted notifications, kept for [bin_days]. */
+data class NotificationBinPage(
+    val items: List<BinItem>?,
+    val bin_days: Int?,
+    val page: Int,
+    val per_page: Int,
+    val total: Int,
+    val total_pages: Int,
+)
+
+data class BinItem(
+    val id: Int,
+    val title: String?,
+    val message: String?,
+    val created_at: String?,
+    val deleted_at: String?,
+    val days_left: Int?,
+)
+
+/** {id} for one notification, {all: true} for all of them. Null values are left out of the JSON. */
+data class NotificationTarget(val id: Int? = null, val all: Boolean? = null)
+
+/** The counts every notification action returns. */
+data class NotificationCounts(val unread: Int?, val in_bin: Int?, val bin_days: Int?)
+
+data class NoticeList(val items: List<NoticeItem>?)
+
+data class NoticeItem(
+    val id: Int,
+    val title: String?,
+    val body: String?,
+    val type: String?,
+    val type_label: String?,
+    val version_label: String?,
+    val is_pinned: Boolean,
+    val is_new: Boolean,
+    val posted_by: String?,
+    val created_at: String?,
+)
