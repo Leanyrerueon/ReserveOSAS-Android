@@ -24,6 +24,7 @@ import com.ucc.reserveosas.model.NotificationBinPage
 import com.ucc.reserveosas.model.NotificationCounts
 import com.ucc.reserveosas.model.NotificationPage
 import com.ucc.reserveosas.model.NotificationTarget
+import com.ucc.reserveosas.model.QrResult
 import com.ucc.reserveosas.model.RequestDetail
 import com.ucc.reserveosas.model.RequestPage
 import com.ucc.reserveosas.model.SignedOut
@@ -105,6 +106,9 @@ interface ReserveApi {
     @POST("notifications/restore") suspend fun restoreNotification(@Body body: NotificationTarget): Response<ApiResult<NotificationCounts>>
     @POST("notifications/purge") suspend fun purgeNotification(@Body body: NotificationTarget): Response<ApiResult<NotificationCounts>>
     @GET("notices") suspend fun notices(): Response<ApiResult<NoticeList>>
+
+    /** QR check (screen 6). Works without sign-in; every scan is logged by the server. */
+    @GET("qr/verify") suspend fun verifyQr(@Query("code") code: String): Response<ApiResult<QrResult>>
 
     /** A document's `download_url` (the PDF itself, not JSON). */
     @Streaming @GET suspend fun download(@Url url: String): Response<ResponseBody>

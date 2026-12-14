@@ -50,7 +50,7 @@ object HomeMenu {
                         HomeItem("Reschedule requests", "Approve or reject requested new dates", 7),
                         HomeItem("File for an organizer", "Office request, saved as pre-approved", 7),
                         HomeItem("Reports", "Monthly report and CSV export", 8),
-                        HomeItem("QR scanner", "Check that an activity is authorized", 6),
+                        HomeItem("QR scanner", "Check that an activity is authorized", null, Destination.QrScanner),
                     )
                 )
                 if (role == "osas_admin") {

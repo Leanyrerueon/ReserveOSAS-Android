@@ -15,12 +15,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.ucc.reserveosas.nav.Destination
 import com.ucc.reserveosas.nav.Navigator
 import com.ucc.reserveosas.newrequest.NewRequestViewModel
 import com.ucc.reserveosas.notifications.NotificationsViewModel
+import com.ucc.reserveosas.qr.QrViewModel
 import com.ucc.reserveosas.requests.RequestsViewModel
 import com.ucc.reserveosas.reschedule.RescheduleViewModel
 import com.ucc.reserveosas.session.SessionState
@@ -33,6 +37,7 @@ import com.ucc.reserveosas.ui.newrequest.NewRequestScreen
 import com.ucc.reserveosas.ui.notifications.NoticesScreen
 import com.ucc.reserveosas.ui.notifications.NotificationBinScreen
 import com.ucc.reserveosas.ui.notifications.NotificationsScreen
+import com.ucc.reserveosas.ui.qr.QrScannerScreen
 import com.ucc.reserveosas.ui.requests.RequestDetailScreen
 import com.ucc.reserveosas.ui.reschedule.RescheduleFormScreen
 import com.ucc.reserveosas.ui.reschedule.ReschedulesScreen
@@ -46,13 +51,14 @@ class MainActivity : ComponentActivity() {
     private val newRequest: NewRequestViewModel by viewModels()
     private val reschedule: RescheduleViewModel by viewModels()
     private val notifications: NotificationsViewModel by viewModels()
+    private val qr: QrViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             ReserveOSASTheme {
-                ReserveApp(session, nav, requests, newRequest, reschedule, notifications)
+                ReserveApp(session, nav, requests, newRequest, reschedule, notifications, qr)
             }
         }
     }
@@ -73,8 +79,10 @@ fun ReserveApp(
     newRequest: NewRequestViewModel,
     reschedule: RescheduleViewModel,
     notifications: NotificationsViewModel,
+    qr: QrViewModel,
 ) {
     val state by session.state.collectAsState()
+    var guestScanner by rememberSaveable { mutableStateOf(false) }
 
     // Signed out: forget the previous user's screens and data.
     LaunchedEffect(state is SessionState.SignedOut) {
@@ -84,6 +92,7 @@ fun ReserveApp(
             newRequest.reset()
             reschedule.reset()
             notifications.reset()
+            qr.clear()
         }
     }
 
@@ -106,12 +115,19 @@ fun ReserveApp(
                 CircularProgressIndicator()
             }
 
-            is SessionState.SignedOut -> SignInScreen(
-                busy = session.busy,
-                error = session.signInError,
-                notice = s.notice,
-                onSignIn = session::signIn,
-            )
+            is SessionState.SignedOut -> if (guestScanner) {
+                // QR check without an account (guards).
+                BackHandler { guestScanner = false }
+                QrScannerScreen(vm = qr, onBack = { guestScanner = false })
+            } else {
+                SignInScreen(
+                    busy = session.busy,
+                    error = session.signInError,
+                    notice = s.notice,
+                    onSignIn = session::signIn,
+                    onScanQr = { qr.clear(); guestScanner = true },
+                )
+            }
 
             is SessionState.MustChangePassword -> ChangePasswordScreen(
                 forced = true,
@@ -202,6 +218,8 @@ fun ReserveApp(
                             )
                         },
                     )
+
+                    Destination.QrScanner -> QrScannerScreen(vm = qr, onBack = { nav.back() })
 
                     Destination.NotificationBin -> NotificationBinScreen(vm = notifications, onBack = { nav.back() })
 

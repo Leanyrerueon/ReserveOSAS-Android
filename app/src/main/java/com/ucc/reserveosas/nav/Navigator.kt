@@ -18,6 +18,7 @@ sealed interface Destination {
     data object Notifications : Destination
     data object NotificationBin : Destination
     data object Notices : Destination
+    data object QrScanner : Destination
 }
 
 /**

@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +45,7 @@ fun SignInScreen(
     error: String?,
     notice: String?,
     onSignIn: (email: String, password: String) -> Unit,
+    onScanQr: () -> Unit,
 ) {
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }   // Not saved in the instance state on purpose.
@@ -121,6 +123,11 @@ fun SignInScreen(
                 // No API for these yet: they open the website's own pages.
                 TextButton(onClick = { uri.openUri(Api.WEB_URL + "forgot-password") }) { Text("Forgot password?") }
                 TextButton(onClick = { uri.openUri(Api.WEB_URL + "register") }) { Text("Create an account") }
+            }
+
+            // Guards and custodians check activity QR codes without an account.
+            OutlinedButton(onClick = onScanQr, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                Text("Check an activity QR code")
             }
         }
     }
