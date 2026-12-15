@@ -27,6 +27,7 @@ import com.ucc.reserveosas.notifications.NotificationsViewModel
 import com.ucc.reserveosas.qr.QrViewModel
 import com.ucc.reserveosas.requests.RequestsViewModel
 import com.ucc.reserveosas.reschedule.RescheduleViewModel
+import com.ucc.reserveosas.review.ReviewViewModel
 import com.ucc.reserveosas.session.SessionState
 import com.ucc.reserveosas.session.SessionViewModel
 import com.ucc.reserveosas.ui.auth.ChangePasswordScreen
@@ -41,6 +42,7 @@ import com.ucc.reserveosas.ui.qr.QrScannerScreen
 import com.ucc.reserveosas.ui.requests.RequestDetailScreen
 import com.ucc.reserveosas.ui.reschedule.RescheduleFormScreen
 import com.ucc.reserveosas.ui.reschedule.ReschedulesScreen
+import com.ucc.reserveosas.ui.review.ReviewQueueScreen
 import com.ucc.reserveosas.ui.requests.RequestListScreen
 import com.ucc.reserveosas.ui.theme.ReserveOSASTheme
 
@@ -52,13 +54,14 @@ class MainActivity : ComponentActivity() {
     private val reschedule: RescheduleViewModel by viewModels()
     private val notifications: NotificationsViewModel by viewModels()
     private val qr: QrViewModel by viewModels()
+    private val review: ReviewViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             ReserveOSASTheme {
-                ReserveApp(session, nav, requests, newRequest, reschedule, notifications, qr)
+                ReserveApp(session, nav, requests, newRequest, reschedule, notifications, qr, review)
             }
         }
     }
@@ -80,6 +83,7 @@ fun ReserveApp(
     reschedule: RescheduleViewModel,
     notifications: NotificationsViewModel,
     qr: QrViewModel,
+    review: ReviewViewModel,
 ) {
     val state by session.state.collectAsState()
     var guestScanner by rememberSaveable { mutableStateOf(false) }
@@ -93,6 +97,7 @@ fun ReserveApp(
             reschedule.reset()
             notifications.reset()
             qr.clear()
+            review.reset()
         }
     }
 
@@ -151,6 +156,14 @@ fun ReserveApp(
             } else {
                 BackHandler(enabled = nav.stack.size > 1) { nav.back() }
                 val role = s.user.role
+                val isOsas = role == "osas_staff" || role == "osas_admin"
+                // OSAS: the reason lists for the review actions, and the queue counts on Home.
+                LaunchedEffect(isOsas, nav.current) {
+                    if (isOsas) {
+                        review.loadOptions()
+                        if (nav.current == Destination.Home) review.refreshCounts()
+                    }
+                }
                 when (val dest = nav.current) {
                     Destination.Home -> HomeScreen(
                         user = s.user,
@@ -162,6 +175,13 @@ fun ReserveApp(
                         onChangePassword = session::openChangePassword,
                         onSignOut = session::signOut,
                         onOpen = nav::open,
+                        extraBadges = review.counts?.let { c ->
+                            mapOf(
+                                "Review queue" to (c.review ?: 0),
+                                "For signing" to (c.signing ?: 0),
+                                "Reschedule requests" to (c.reschedules ?: 0),
+                            )
+                        } ?: emptyMap(),
                     )
 
                     Destination.Requests -> RequestListScreen(
@@ -180,6 +200,14 @@ fun ReserveApp(
                         onBack = { nav.back() },
                         onReschedule = { nav.open(Destination.RescheduleForm(it)) },
                         onResubmit = { nav.open(Destination.Resubmit(it)) },
+                        reviewOptions = if (isOsas) review.options else null,
+                    )
+
+                    is Destination.ReviewQueue -> ReviewQueueScreen(
+                        vm = review,
+                        startTab = dest.tab,
+                        onBack = { nav.back() },
+                        onOpenRequest = { nav.open(Destination.RequestDetail(it)) },
                     )
 
                     is Destination.NewRequest -> NewRequestScreen(

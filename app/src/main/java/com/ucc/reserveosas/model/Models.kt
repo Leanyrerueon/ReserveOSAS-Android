@@ -392,3 +392,78 @@ data class QrResult(
     val end_time: String?,
     val expiration_date: String?,
 )
+
+// ---- OSAS review (screen 7): queue, options, review actions, reschedule decisions ----
+
+/** GET review/queue: one Manage Requests tab ("review" or "signing") and the counts for all tabs. */
+data class ReviewQueue(val tab: String?, val items: List<QueueItem>?, val counts: QueueCounts?)
+
+data class QueueCounts(val review: Int?, val signing: Int?, val reschedules: Int?)
+
+/** A request in the queue: the list fields plus [documents] (review tab) or the signing fields (signing tab). */
+data class QueueItem(
+    val id: Int,
+    val reference_code: String?,
+    val title: String?,
+    val type: String?,
+    val status: String,
+    val status_label: String?,
+    val campus_name: String?,
+    val venue: String?,
+    val activity_date: String?,
+    val end_date: String?,
+    val start_time: String?,
+    val end_time: String?,
+    val organization: String?,
+    val submitted_by_name: String?,
+    val submission_date: String?,
+    val documents: DocumentProgress?,
+    val signature_due_date: String?,
+    val overdue: Boolean?,
+    val pre_approved_by: String?,
+    val signed_form: SignedFormInfo?,
+)
+
+/** How far the document check is: counts, and the labels still missing or not yet verified. */
+data class DocumentProgress(
+    val required: Int?,
+    val attached: Int?,
+    val verified: Int?,
+    val missing: List<String>?,
+    val unverified: List<String>?,
+)
+
+data class SignedFormInfo(val document_id: Int?, val uploaded_at: String?, val returned: Boolean, val download_url: String?)
+
+/** GET review/options: the fixed reason lists. "Others" ([other_reason]) needs details. */
+data class ReviewOptions(
+    val decline_reasons: List<String>?,
+    val scan_return_reasons: List<String>?,
+    val reschedule_reject_reasons: List<String>?,
+    val cancel_categories: List<KeyLabel>?,
+    val other_reason: String?,
+    val details_max: Int?,
+    val scan_return_grace_days: Int?,
+    val campuses: List<CampusOption>?,
+)
+
+data class KeyLabel(val key: String, val label: String?)
+
+/** GET review/reschedules (same shape as a requester's pending reschedules). */
+data class ReviewReschedules(val items: List<PendingReschedule>?)
+
+/** Every review action answers with the website's message. */
+data class MessageResult(val message: String?)
+
+// Bodies of the review actions (null values are left out of the JSON).
+data class VerifyDocumentBody(val document_id: Int, val verified: Boolean)
+data class DecideBody(val request_id: Int, val decision: String, val reason: String? = null, val reason_details: String? = null)
+data class RequestIdBody(val request_id: Int)
+data class ReasonBody(val request_id: Int, val reason: String, val reason_details: String?)
+data class OfficeCancelBody(val request_id: Int, val cancel_category: String, val cancel_reason: String)
+data class RescheduleDecisionBody(
+    val reschedule_id: Int,
+    val decision: String,
+    val reject_reason: String? = null,
+    val reject_details: String? = null,
+)

@@ -10,7 +10,13 @@ import androidx.lifecycle.viewModelScope
 import com.ucc.reserveosas.Outcome
 import com.ucc.reserveosas.apiCall
 import com.ucc.reserveosas.model.EndorseBody
+import com.ucc.reserveosas.model.DecideBody
 import com.ucc.reserveosas.model.IdBody
+import com.ucc.reserveosas.model.MessageResult
+import com.ucc.reserveosas.model.OfficeCancelBody
+import com.ucc.reserveosas.model.ReasonBody
+import com.ucc.reserveosas.model.RequestIdBody
+import com.ucc.reserveosas.model.VerifyDocumentBody
 import com.ucc.reserveosas.model.RequestDetail
 import com.ucc.reserveosas.model.RequestDocument
 import com.ucc.reserveosas.model.RequestSummary
@@ -366,6 +372,68 @@ class RequestsViewModel(app: Application) : AndroidViewModel(app) {
                     loadDetail(pull = true)
                 }
             }
+        }
+    }
+
+    // ---------- OSAS review actions (screen 7); buttons follow `permissions` ----------
+
+    /** Runs one review call and shows the website's message; the details reload either way. */
+    private fun review(name: String, fallback: String, call: suspend () -> Outcome<MessageResult>) = runAction(name) {
+        when (val r = call()) {
+            is Outcome.Ok -> actionDone(r.data.message ?: fallback)
+            is Outcome.Fail -> {
+                actionError = r.message
+                loadDetail(pull = true)
+            }
+        }
+    }
+
+    /** Ticks (or unticks) one attached PDF as valid. Only while submitted, only the latest file of an item. */
+    fun verifyDocument(documentId: Int, verified: Boolean) =
+        review("verify:$documentId", if (verified) "Marked as verified." else "Marked as not verified.") {
+            apiCall { verifyDocument(VerifyDocumentBody(documentId, verified)) }
+        }
+
+    /** Pre-approves (every required PDF must be verified; the server re-checks date and venue). */
+    fun preApprove() {
+        val id = detailId ?: return
+        review("decide", "The request was pre-approved.") { apiCall { decide(DecideBody(id, "pre_approved")) } }
+    }
+
+    fun decline(reason: String, details: String) {
+        val id = detailId ?: return
+        review("decide", "The request was declined.") {
+            apiCall { decide(DecideBody(id, "declined", reason, details.trim().ifEmpty { null })) }
+        }
+    }
+
+    /** Accepts the uploaded wet-signed scan: the activity is approved and its QR code issued. */
+    fun acceptScan() {
+        val id = detailId ?: return
+        review("sign", "The signed form was accepted. The activity is approved.") { apiCall { acceptScan(RequestIdBody(id)) } }
+    }
+
+    /** Returns the scan as not acceptable; the requester gets a few more days for a new one. */
+    fun returnScan(reason: String, details: String) {
+        val id = detailId ?: return
+        review("return", "The scan was returned to the requester.") {
+            apiCall { returnScan(ReasonBody(id, reason, details.trim().ifEmpty { null })) }
+        }
+    }
+
+    /** Withdraws a pre-approval (frees the venue). */
+    fun revoke(reason: String, details: String) {
+        val id = detailId ?: return
+        review("revoke", "The pre-approval was revoked.") {
+            apiCall { revoke(ReasonBody(id, reason, details.trim().ifEmpty { null })) }
+        }
+    }
+
+    /** OSAS cancels an activity that hasn't ended. */
+    fun officeCancel(category: String, reason: String) {
+        val id = detailId ?: return
+        review("office-cancel", "The activity was cancelled.") {
+            apiCall { officeCancel(OfficeCancelBody(id, category, reason.trim())) }
         }
     }
 

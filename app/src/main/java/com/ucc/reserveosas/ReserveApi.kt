@@ -24,7 +24,17 @@ import com.ucc.reserveosas.model.NotificationBinPage
 import com.ucc.reserveosas.model.NotificationCounts
 import com.ucc.reserveosas.model.NotificationPage
 import com.ucc.reserveosas.model.NotificationTarget
+import com.ucc.reserveosas.model.DecideBody
+import com.ucc.reserveosas.model.MessageResult
+import com.ucc.reserveosas.model.OfficeCancelBody
 import com.ucc.reserveosas.model.QrResult
+import com.ucc.reserveosas.model.ReasonBody
+import com.ucc.reserveosas.model.RequestIdBody
+import com.ucc.reserveosas.model.RescheduleDecisionBody
+import com.ucc.reserveosas.model.ReviewOptions
+import com.ucc.reserveosas.model.ReviewQueue
+import com.ucc.reserveosas.model.ReviewReschedules
+import com.ucc.reserveosas.model.VerifyDocumentBody
 import com.ucc.reserveosas.model.RequestDetail
 import com.ucc.reserveosas.model.RequestPage
 import com.ucc.reserveosas.model.SignedOut
@@ -106,6 +116,18 @@ interface ReserveApi {
     @POST("notifications/restore") suspend fun restoreNotification(@Body body: NotificationTarget): Response<ApiResult<NotificationCounts>>
     @POST("notifications/purge") suspend fun purgeNotification(@Body body: NotificationTarget): Response<ApiResult<NotificationCounts>>
     @GET("notices") suspend fun notices(): Response<ApiResult<NoticeList>>
+
+    // OSAS review (screen 7). campus_id: Super Admin's campus filter (null = all; staff always get their own).
+    @GET("review/queue") suspend fun reviewQueue(@Query("tab") tab: String, @Query("campus_id") campusId: Int?): Response<ApiResult<ReviewQueue>>
+    @GET("review/options") suspend fun reviewOptions(): Response<ApiResult<ReviewOptions>>
+    @GET("review/reschedules") suspend fun reviewReschedules(@Query("campus_id") campusId: Int?): Response<ApiResult<ReviewReschedules>>
+    @POST("review/verify-document") suspend fun verifyDocument(@Body body: VerifyDocumentBody): Response<ApiResult<MessageResult>>
+    @POST("review/decide") suspend fun decide(@Body body: DecideBody): Response<ApiResult<MessageResult>>
+    @POST("review/sign") suspend fun acceptScan(@Body body: RequestIdBody): Response<ApiResult<MessageResult>>
+    @POST("review/return-scan") suspend fun returnScan(@Body body: ReasonBody): Response<ApiResult<MessageResult>>
+    @POST("review/revoke") suspend fun revoke(@Body body: ReasonBody): Response<ApiResult<MessageResult>>
+    @POST("review/cancel") suspend fun officeCancel(@Body body: OfficeCancelBody): Response<ApiResult<MessageResult>>
+    @POST("review/reschedules/decide") suspend fun decideReschedule(@Body body: RescheduleDecisionBody): Response<ApiResult<MessageResult>>
 
     /** QR check (screen 6). Works without sign-in; every scan is logged by the server. */
     @GET("qr/verify") suspend fun verifyQr(@Query("code") code: String): Response<ApiResult<QrResult>>

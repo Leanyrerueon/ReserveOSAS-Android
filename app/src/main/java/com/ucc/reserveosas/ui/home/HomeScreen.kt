@@ -46,6 +46,8 @@ fun HomeScreen(
     onChangePassword: () -> Unit,
     onSignOut: () -> Unit,
     onOpen: (Destination) -> Unit,
+    /** More badges by item title (e.g. OSAS queue counts). */
+    extraBadges: Map<String, Int> = emptyMap(),
 ) {
     var confirmSignOut by remember { mutableStateOf(false) }
 
@@ -95,7 +97,7 @@ fun HomeScreen(
                 ) {
                     section.items.forEachIndexed { i, item ->
                         if (i > 0) HorizontalDivider()
-                        MenuRow(item, badge = badgeFor(item, user)) { item.opens?.let(onOpen) }
+                        MenuRow(item, badge = extraBadges[item.title] ?: badgeFor(item, user)) { item.opens?.let(onOpen) }
                     }
                 }
             }

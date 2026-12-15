@@ -75,7 +75,7 @@ Deployed by FTP (WinSCP). The old InfinityFree site redirects everything to Host
 | `ui/home/` | Home; `HomeMenu.kt` lists what each role sees, with the screen number that builds it |
 | `ui/components/Common.kt` | Password field, button with spinner, message box |
 | `nav/Navigator.kt` | `Destination`s and the back stack |
-| `requests/RequestsViewModel.kt` | Requests list (search, status filter, paging) and details, opening documents, endorsing; requester actions: cancel, printable form, signed-form upload, withdraw reschedule |
+| `requests/RequestsViewModel.kt` | Requests list (search, status filter, paging) and details, opening documents, endorsing; requester actions: cancel, printable form, signed-form upload, withdraw reschedule; OSAS review actions: verify documents, pre-approve, decline, accept/return scan, revoke, cancel |
 | `requests/DocumentFiles.kt` | Downloads a PDF (token sent to the API host only) and opens it |
 | `ui/requests/` | List and details screens; `RequestFormat.kt` = the website's labels, dates and badge colours |
 | `newrequest/NewRequestViewModel.kt` | New Request form (fields, checks like the website's, PDFs, submit), save/open/delete drafts, edit and resubmit a declined request |
@@ -89,6 +89,8 @@ Deployed by FTP (WinSCP). The old InfinityFree site redirects everything to Host
 | `ui/notifications/` | Notifications, Recycle bin and Updates & Notices screens |
 | `qr/QrViewModel.kt` | QR check: Google's code scanner, reads the code from the QR link, `GET qr/verify` |
 | `ui/qr/QrScannerScreen.kt` | Scanner screen (big Authorized / Not Authorized / Expired result, code typed by hand as a fallback); from Home (OSAS) and from the sign-in screen (guards, no account) |
+| `review/ReviewViewModel.kt` | OSAS Manage Requests: To review / For signing / Reschedules tabs, campus filter (Super Admin), reason lists, reschedule decisions, Home badge counts |
+| `ui/review/` | Queue screen; `ReasonDialog` (reason list + details, "Others" needs details) and the cancel dialog |
 | `ui/components/Terms.kt` | Terms of Agreement block (server text from form-options, built-in copy as fallback) |
 | `ui/components/RemoteImage.kt` | Loads a server image (QR code) without an image library |
 | `MainActivity.kt` | Chooses the screen from the session state and the back stack; calls `refresh()` in `onResume`; resets the stack and requests data on sign-out |
@@ -146,8 +148,8 @@ To avoid it, run git from Android Studio's terminal, or don't keep this folder o
 | 3 | New request with PDFs, drafts | requesters | `form-options`, `requests`, `drafts` | done (tested on a phone) |
 | 4 | Signed form upload, reschedule, cancel, resubmit | requesters | `requests/signed-form`, `reschedules`, `requests/cancel`, `requests/resubmit`, `requests/print` | done (tested on a phone) |
 | 5 | Notifications (with recycle bin) and notices | everyone | `notifications/*`, `notices` | done (tested on a phone) |
-| 6 | QR scanner | guards, OSAS | `qr/verify` (no sign-in) | written, to test on a phone |
-| 7 | Review queue and actions | OSAS staff | `review/*` | **next** |
+| 6 | QR scanner | guards, OSAS | `qr/verify` (no sign-in) | done (tested on a phone) |
+| 7 | Review queue and actions | OSAS staff | `review/*` | queue and review actions written, to test on a phone; **next: 7b** office filing and bulk cancel (`review/office-requests`, `review/bulk-cancel`) |
 | 8 | Reports, Super Admin pages | OSAS, Super Admin | `reports`, `admin/*` | |
 | 9 | Calendar, profile | everyone | `calendar/events`, `profile/*` | |
 | 10 | Push notifications (FCM) | everyone | needs a Firebase project first | later |

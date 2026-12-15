@@ -1,0 +1,172 @@
+package com.ucc.reserveosas.review
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.ucc.reserveosas.Outcome
+import com.ucc.reserveosas.apiCall
+import com.ucc.reserveosas.model.PendingReschedule
+import com.ucc.reserveosas.model.QueueCounts
+import com.ucc.reserveosas.model.QueueItem
+import com.ucc.reserveosas.model.RescheduleDecisionBody
+import com.ucc.reserveosas.model.ReviewOptions
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+/**
+ * Screen 7: the website's Manage Requests for OSAS: To review (submitted), For signing
+ * (pre-approved) and Reschedules, plus the reason lists every review action uses. Staff see their
+ * own campus; the Super Admin can filter by campus. Actions on one request live in RequestsViewModel.
+ */
+class ReviewViewModel : ViewModel() {
+
+    // ---------- Reason lists (GET review/options), loaded once per sign-in ----------
+    var options by mutableStateOf<ReviewOptions?>(null)
+        private set
+    private var optionsLoading = false
+
+    fun loadOptions() {
+        if (optionsLoading || options != null) return
+        optionsLoading = true
+        viewModelScope.launch {
+            val r = apiCall { reviewOptions() }
+            if (r is Outcome.Ok) options = r.data
+            optionsLoading = false
+        }
+    }
+
+    val otherReason: String get() = options?.other_reason ?: "Others"
+    val detailsMax: Int get() = options?.details_max ?: 500
+
+    // ---------- Queue ----------
+    /** "review", "signing" or "reschedules". */
+    var tab by mutableStateOf("review")
+        private set
+    /** Super Admin's campus filter; null = every campus. */
+    var campusId by mutableStateOf<Int?>(null)
+        private set
+    var items by mutableStateOf<List<QueueItem>>(emptyList())
+        private set
+    var reschedules by mutableStateOf<List<PendingReschedule>>(emptyList())
+        private set
+    var counts by mutableStateOf<QueueCounts?>(null)
+        private set
+    var loading by mutableStateOf(false)
+        private set
+    var refreshing by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+    var message by mutableStateOf<String?>(null)
+        private set
+    /** The reschedule being decided, to show its spinner. */
+    var decidingId by mutableStateOf<Int?>(null)
+        private set
+    private var job: Job? = null
+
+    private var openedFrom: String? = null
+
+    /**
+     * Opens the queue on [tabName] from Home, and reloads it (the queue changes as others act).
+     * Coming back from a request keeps the tab the user switched to.
+     */
+    fun open(tabName: String) {
+        loadOptions()
+        if (openedFrom != tabName) {
+            openedFrom = tabName
+            tab = tabName
+        }
+        reload()
+    }
+
+    fun selectTab(name: String) {
+        if (name == tab) return
+        tab = name
+        message = null
+        reload()
+    }
+
+    fun selectCampus(id: Int?) {
+        if (id == campusId) return
+        campusId = id
+        reload()
+    }
+
+    fun reload(pull: Boolean = false) {
+        job?.cancel()
+        job = viewModelScope.launch {
+            if (pull) refreshing = true else loading = true
+            error = null
+            val campus = campusId
+            if (tab == "reschedules") {
+                when (val r = apiCall { reviewReschedules(campus) }) {
+                    is Outcome.Ok -> reschedules = r.data.items.orEmpty()
+                    is Outcome.Fail -> error = r.message
+                }
+                // The tab counts come with the queue call.
+                val c = apiCall { reviewQueue("review", campus) }
+                if (c is Outcome.Ok) counts = c.data.counts
+            } else {
+                when (val r = apiCall { reviewQueue(tab, campus) }) {
+                    is Outcome.Ok -> {
+                        items = r.data.items.orEmpty()
+                        counts = r.data.counts
+                    }
+                    is Outcome.Fail -> error = r.message
+                }
+            }
+            loading = false
+            refreshing = false
+        }
+    }
+
+    /** Just the tab counts, for the Home badges (called when Home shows). */
+    fun refreshCounts() {
+        openedFrom = null   // Back at Home: the next queue opens on the tab chosen there.
+        if (loading) return
+        viewModelScope.launch {
+            val r = apiCall { reviewQueue("review", campusId) }
+            if (r is Outcome.Ok) counts = r.data.counts
+        }
+    }
+
+    /** Approves or rejects a reschedule request (POST review/reschedules/decide). */
+    fun decideReschedule(id: Int, approve: Boolean, rejectReason: String? = null, rejectDetails: String? = null) {
+        if (decidingId != null) return
+        decidingId = id
+        error = null
+        message = null
+        viewModelScope.launch {
+            val body = RescheduleDecisionBody(
+                reschedule_id = id,
+                decision = if (approve) "approved" else "rejected",
+                reject_reason = rejectReason,
+                reject_details = rejectDetails?.trim()?.ifEmpty { null },
+            )
+            when (val r = apiCall { decideReschedule(body) }) {
+                is Outcome.Ok -> {
+                    message = r.data.message ?: if (approve) "Reschedule approved." else "Reschedule rejected."
+                    reschedules = reschedules.filterNot { it.id == id }
+                }
+                is Outcome.Fail -> error = r.message
+            }
+            decidingId = null
+            reload()
+        }
+    }
+
+    fun clearMessages() {
+        error = null
+        message = null
+    }
+
+    /** On sign-out: forget everything. */
+    fun reset() {
+        job?.cancel()
+        options = null; tab = "review"; campusId = null; openedFrom = null
+        items = emptyList(); reschedules = emptyList(); counts = null
+        loading = false; refreshing = false; error = null; message = null; decidingId = null
+    }
+}
