@@ -21,6 +21,9 @@ sealed interface Destination {
     data object QrScanner : Destination
     /** OSAS Manage Requests; [tab] is "review", "signing" or "reschedules". */
     data class ReviewQueue(val tab: String) : Destination
+    /** OSAS files a request for an organizer (the New Request form, saved as pre-approved). */
+    data object OfficeRequest : Destination
+    data object BulkCancel : Destination
 }
 
 /**

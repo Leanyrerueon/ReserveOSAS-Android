@@ -64,16 +64,24 @@ fun NewRequestScreen(
     vm: NewRequestViewModel,
     draftId: Int?,
     resubmitId: Int? = null,
+    /** OSAS filing for an organizer (screen 7b); [officeCampusId] locks staff to their campus. */
+    office: Boolean = false,
+    officeCampusId: Int? = null,
     onBack: () -> Unit,
     onDone: (requestId: Int, message: String) -> Unit,
 ) {
-    LaunchedEffect(draftId, resubmitId) {
-        if (resubmitId != null) vm.openResubmit(resubmitId) else vm.open(draftId)
+    LaunchedEffect(draftId, resubmitId, office) {
+        when {
+            office -> vm.openOffice(officeCampusId)
+            resubmitId != null -> vm.openResubmit(resubmitId)
+            else -> vm.open(draftId)
+        }
     }
 
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
         ScreenHeader(
             when {
+                vm.officeMode -> "File for an organizer"
                 vm.resubmitId != null -> "Edit and resubmit"
                 vm.draftId != null -> "Draft"
                 else -> "New request"
@@ -102,7 +110,7 @@ fun NewRequestScreen(
 private fun Form(vm: NewRequestViewModel, onDone: (Int, String) -> Unit) {
     val o = vm.options ?: return
     val enabled = !vm.busy
-    val campusLocked = o.locked_campus_id != null
+    val campusLocked = vm.campusLocked
 
     // One file picker for every slot; [pendingKey] remembers which slot asked.
     var pendingKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -120,6 +128,13 @@ private fun Form(vm: NewRequestViewModel, onDone: (Int, String) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
         ) {
+            if (vm.officeMode) {
+                MessageBox(
+                    "Filing for an organizer: the request is saved as pre-approved with its PDFs already checked. " +
+                        "Then upload the wet-signed form scan on its details page and accept it.",
+                    isError = false,
+                )
+            }
             if (vm.resubmitId != null) {
                 MessageBox(
                     "Editing declined request ${vm.resubmitReference ?: ""}. Fix what OSAS pointed out and resubmit: " +
@@ -177,7 +192,9 @@ private fun Form(vm: NewRequestViewModel, onDone: (Int, String) -> Unit) {
                     onSelect = { vm.selectCampus(it.id) },
                     enabled = enabled && !campusLocked,
                     placeholder = "Choose a campus",
-                    supportingText = if (campusLocked) "You file requests for your own campus." else null,
+                    supportingText = if (campusLocked) {
+                        if (vm.officeMode) "Staff file for their own campus." else "You file requests for your own campus."
+                    } else null,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -207,7 +224,7 @@ private fun Form(vm: NewRequestViewModel, onDone: (Int, String) -> Unit) {
             }
 
             Section("Schedule and venue") {
-                OffCampusSwitch(vm.offCampus, enabled, vm.leadDays) { vm.setOffCampusChoice(it) }
+                OffCampusSwitch(vm.offCampus, enabled, if (vm.officeMode) null else vm.leadDays) { vm.setOffCampusChoice(it) }
                 DateField(
                     label = if (vm.showEndDate) "Start date" else "Date",
                     value = vm.date,
@@ -215,7 +232,8 @@ private fun Form(vm: NewRequestViewModel, onDone: (Int, String) -> Unit) {
                     earliest = vm.earliestDate,
                     latest = vm.latestDate,
                     enabled = enabled,
-                    supportingText = "At least ${vm.leadDays} days from today. OSAS checks holidays and closed dates.",
+                    supportingText = if (vm.officeMode) "No lead time for office filing. Holidays, closed dates and venue bookings are still checked."
+                        else "At least ${vm.leadDays} days from today. OSAS checks holidays and closed dates.",
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (vm.showEndDate) {
@@ -260,6 +278,7 @@ private fun Form(vm: NewRequestViewModel, onDone: (Int, String) -> Unit) {
             BusyButton(
                 text = when {
                     vm.submitting -> "Sending…"
+                    vm.officeMode -> "File as pre-approved"
                     vm.resubmitId != null -> "Resubmit request"
                     else -> "Submit request"
                 },
@@ -267,7 +286,7 @@ private fun Form(vm: NewRequestViewModel, onDone: (Int, String) -> Unit) {
                 enabled = enabled,
                 onClick = { vm.submit(onDone) },
             )
-            if (vm.resubmitId == null) {
+            if (vm.resubmitId == null && !vm.officeMode) {
                 OutlinedButton(onClick = vm::saveDraft, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
                     Text(if (vm.savingDraft) "Saving…" else "Save as draft")
                 }
@@ -282,7 +301,8 @@ private fun Form(vm: NewRequestViewModel, onDone: (Int, String) -> Unit) {
 }
 
 @Composable
-private fun OffCampusSwitch(checked: Boolean, enabled: Boolean, leadDays: Int, onChange: (Boolean) -> Unit) {
+/** [leadDays] null = no lead-time rule (OSAS office filing). */
+private fun OffCampusSwitch(checked: Boolean, enabled: Boolean, leadDays: Int?, onChange: (Boolean) -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().clickable(enabled = enabled) { onChange(!checked) }.padding(vertical = 4.dp),
@@ -290,8 +310,11 @@ private fun OffCampusSwitch(checked: Boolean, enabled: Boolean, leadDays: Int, o
         Column(Modifier.weight(1f)) {
             Text("This is an off-campus activity", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             Text(
-                if (checked) "Needs $leadDays days' notice and 3 more attachments."
-                else "Held outside the university: needs more notice and 3 more attachments.",
+                when {
+                    leadDays == null -> "Held outside the university: needs 3 more attachments."
+                    checked -> "Needs $leadDays days' notice and 3 more attachments."
+                    else -> "Held outside the university: needs more notice and 3 more attachments."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

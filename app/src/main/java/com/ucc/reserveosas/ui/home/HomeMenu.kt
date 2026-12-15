@@ -48,7 +48,8 @@ object HomeMenu {
                         HomeItem("Review queue", "Check documents, then pre-approve or decline", null, Destination.ReviewQueue("review")),
                         HomeItem("For signing", "Accept or return the wet-signed request forms", null, Destination.ReviewQueue("signing")),
                         HomeItem("Reschedule requests", "Approve or reject requested new dates", null, Destination.ReviewQueue("reschedules")),
-                        HomeItem("File for an organizer", "Office request, saved as pre-approved", 7),
+                        HomeItem("File for an organizer", "Office request, saved as pre-approved", null, Destination.OfficeRequest),
+                        HomeItem("Bulk cancel", "Cancel every activity in a date range (e.g. class suspension)", null, Destination.BulkCancel),
                         HomeItem("Reports", "Monthly report and CSV export", 8),
                         HomeItem("QR scanner", "Check that an activity is authorized", null, Destination.QrScanner),
                     )

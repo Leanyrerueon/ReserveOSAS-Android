@@ -261,7 +261,14 @@ data class Deleted(val id: Int?, val deleted: Boolean?)
 data class CancelResult(val id: Int?, val status: String?, val closed_pending_reschedule: Boolean?)
 
 /** POST requests/signed-form and POST requests/resubmit: a [message] to show. */
-data class ActionResult(val request_id: Int?, val document_id: Int?, val status: String?, val message: String?)
+data class ActionResult(
+    val request_id: Int?,
+    val document_id: Int?,
+    val status: String?,
+    val message: String?,
+    /** POST review/office-requests only. */
+    val reference_code: String? = null,
+)
 
 /** GET reschedules. */
 data class RescheduleOverview(
@@ -467,3 +474,33 @@ data class RescheduleDecisionBody(
     val reject_reason: String? = null,
     val reject_details: String? = null,
 )
+
+// ---- OSAS bulk cancel (screen 7b): GET/POST review/bulk-cancel ----
+
+/** The activities in [from]..[to] that can still be cancelled (at most 200; [truncated] if more). */
+data class BulkPreview(val from: String?, val to: String?, val truncated: Boolean?, val items: List<BulkItem>?)
+
+data class BulkItem(
+    val id: Int,
+    val reference_code: String?,
+    val title: String?,
+    val activity_date: String?,
+    val end_date: String?,
+    val status: String,
+    val status_label: String?,
+    val submitted_by_name: String?,
+)
+
+data class BulkCancelBody(
+    val ids: List<Int>,
+    val cancel_category: String,
+    val cancel_reason: String,
+    val from: String,
+    val to: String,
+    val campus_id: Int? = null,
+)
+
+/** [skipped]: activities that changed since the preview and were not cancelled. */
+data class BulkCancelResult(val message: String?, val skipped: List<BulkSkipped>?)
+
+data class BulkSkipped(val reference_code: String?, val title: String?, val reason: String?)

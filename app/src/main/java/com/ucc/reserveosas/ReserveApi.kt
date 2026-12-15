@@ -24,6 +24,9 @@ import com.ucc.reserveosas.model.NotificationBinPage
 import com.ucc.reserveosas.model.NotificationCounts
 import com.ucc.reserveosas.model.NotificationPage
 import com.ucc.reserveosas.model.NotificationTarget
+import com.ucc.reserveosas.model.BulkCancelBody
+import com.ucc.reserveosas.model.BulkCancelResult
+import com.ucc.reserveosas.model.BulkPreview
 import com.ucc.reserveosas.model.DecideBody
 import com.ucc.reserveosas.model.MessageResult
 import com.ucc.reserveosas.model.OfficeCancelBody
@@ -128,6 +131,18 @@ interface ReserveApi {
     @POST("review/revoke") suspend fun revoke(@Body body: ReasonBody): Response<ApiResult<MessageResult>>
     @POST("review/cancel") suspend fun officeCancel(@Body body: OfficeCancelBody): Response<ApiResult<MessageResult>>
     @POST("review/reschedules/decide") suspend fun decideReschedule(@Body body: RescheduleDecisionBody): Response<ApiResult<MessageResult>>
+
+    // OSAS office filing and bulk cancel (screen 7b).
+    @Multipart @POST("review/office-requests") suspend fun officeRequest(
+        @PartMap fields: Map<String, @JvmSuppressWildcards RequestBody>,
+        @Part parts: List<MultipartBody.Part>,
+    ): Response<ApiResult<ActionResult>>
+    @GET("review/bulk-cancel") suspend fun bulkPreview(
+        @Query("from") from: String,
+        @Query("to") to: String,
+        @Query("campus_id") campusId: Int?,
+    ): Response<ApiResult<BulkPreview>>
+    @POST("review/bulk-cancel") suspend fun bulkCancel(@Body body: BulkCancelBody): Response<ApiResult<BulkCancelResult>>
 
     /** QR check (screen 6). Works without sign-in; every scan is logged by the server. */
     @GET("qr/verify") suspend fun verifyQr(@Query("code") code: String): Response<ApiResult<QrResult>>
