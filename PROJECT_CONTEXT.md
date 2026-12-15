@@ -57,6 +57,8 @@ Deployed by FTP (WinSCP). The old InfinityFree site redirects everything to Host
   the phone's PDF viewer through a FileProvider (`res/xml/file_paths.xml`); cleared on sign-out.
 - **Forms:** no ExposedDropdownMenuBox (its API keeps changing); `DropdownField` uses the stable
   `DropdownMenu`. PDFs are picked with the system file picker (`OpenDocument`), no storage permission.
+- **QR scanner:** Google's code scanner (`play-services-code-scanner`): Play services shows the camera
+  screen, so there is no camera permission or camera code. Phones without Play services type the code.
 - **No icon library:** Material 3 no longer ships the icons; buttons use text ("Show", "Hide").
 - **Theme:** the website's colours (`#16332a` green, `#f8f4ea` cream), dynamic colour off.
 
@@ -85,6 +87,8 @@ Deployed by FTP (WinSCP). The old InfinityFree site redirects everything to Host
 | `notifications/NotificationsViewModel.kt` | Notifications (paging, read, delete), recycle bin (restore, purge), Updates & Notices; unread counts feed the Home badges |
 | `notifications/NotificationFormat.kt` | The website's NotificationPresenter: colour, date groups, "when" text, the request a notification names |
 | `ui/notifications/` | Notifications, Recycle bin and Updates & Notices screens |
+| `qr/QrViewModel.kt` | QR check: Google's code scanner, reads the code from the QR link, `GET qr/verify` |
+| `ui/qr/QrScannerScreen.kt` | Scanner screen (big Authorized / Not Authorized / Expired result, code typed by hand as a fallback); from Home (OSAS) and from the sign-in screen (guards, no account) |
 | `ui/components/Terms.kt` | Terms of Agreement block (server text from form-options, built-in copy as fallback) |
 | `ui/components/RemoteImage.kt` | Loads a server image (QR code) without an image library |
 | `MainActivity.kt` | Chooses the screen from the session state and the back stack; calls `refresh()` in `onResume`; resets the stack and requests data on sign-out |
@@ -99,6 +103,12 @@ Screens call the API only through `apiCall`, and show `Outcome.Fail.message` as 
 the Java runtime inside VS Code's Java extension, which has no `jlink`, and the build failed with
 "jlink executable ... does not exist". If a member still gets that error: remove a `JAVA_HOME`
 that points into `.vscode\extensions`, restart Android Studio, run `.\gradlew --stop`, sync again.
+
+It came back in December 2026 with `JAVA_HOME` set correctly: VS Code's Java extension (1.59.0
+bundles Java 25, the version this project asks for) had opened the project folder and started its
+own Gradle background process (daemon) with its own Java, and Android Studio reused it. Fix: close
+VS Code, run `.\gradlew --stop` (or end the leftover Java processes in Task Manager), then sync.
+To avoid it, run git from Android Studio's terminal, or don't keep this folder open in VS Code while building.
 
 ## How the API works (summary; details in API.md)
 
@@ -135,9 +145,9 @@ that points into `.vscode\extensions`, restart Android Studio, run `.\gradlew --
 | 2 | Requests list and details, open PDFs, adviser endorsement (OSAS: browse all) | everyone | `requests`, `requests/show`, `documents/download`, `requests/endorse` | done (tested on a phone) |
 | 3 | New request with PDFs, drafts | requesters | `form-options`, `requests`, `drafts` | done (tested on a phone) |
 | 4 | Signed form upload, reschedule, cancel, resubmit | requesters | `requests/signed-form`, `reschedules`, `requests/cancel`, `requests/resubmit`, `requests/print` | done (tested on a phone) |
-| 5 | Notifications (with recycle bin) and notices | everyone | `notifications/*`, `notices` | written, to test on a phone |
-| 6 | QR scanner | guards, OSAS | `qr/verify` (no sign-in) | **next** |
-| 7 | Review queue and actions | OSAS staff | `review/*` | |
+| 5 | Notifications (with recycle bin) and notices | everyone | `notifications/*`, `notices` | done (tested on a phone) |
+| 6 | QR scanner | guards, OSAS | `qr/verify` (no sign-in) | written, to test on a phone |
+| 7 | Review queue and actions | OSAS staff | `review/*` | **next** |
 | 8 | Reports, Super Admin pages | OSAS, Super Admin | `reports`, `admin/*` | |
 | 9 | Calendar, profile | everyone | `calendar/events`, `profile/*` | |
 | 10 | Push notifications (FCM) | everyone | needs a Firebase project first | later |

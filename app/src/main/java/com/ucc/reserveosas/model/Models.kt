@@ -374,3 +374,21 @@ data class NoticeItem(
     val posted_by: String?,
     val created_at: String?,
 )
+
+// ---- QR check (screen 6): GET qr/verify, no sign-in needed ----
+
+/** [status] is "Authorized", "Not Authorized" or "Expired"; [reason] explains the last two. */
+data class QrResult(
+    val status: String,
+    val reason: String?,
+    val reference_code: String?,
+    val title: String?,
+    val organization: String?,
+    val campus_name: String?,
+    val venue: String?,
+    val activity_date: String?,
+    val end_date: String?,
+    val start_time: String?,
+    val end_time: String?,
+    val expiration_date: String?,
+)
