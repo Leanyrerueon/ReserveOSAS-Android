@@ -15,6 +15,9 @@ sealed interface Destination {
     data class RescheduleForm(val requestId: Int) : Destination
     /** A declined request opened in the New Request form, to fix and resubmit. */
     data class Resubmit(val requestId: Int) : Destination
+    data object Notifications : Destination
+    data object NotificationBin : Destination
+    data object Notices : Destination
 }
 
 /**

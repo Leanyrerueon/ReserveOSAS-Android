@@ -19,6 +19,11 @@ import com.ucc.reserveosas.model.EndorseBody
 import com.ucc.reserveosas.model.EndorseResult
 import com.ucc.reserveosas.model.LoginBody
 import com.ucc.reserveosas.model.LoginData
+import com.ucc.reserveosas.model.NoticeList
+import com.ucc.reserveosas.model.NotificationBinPage
+import com.ucc.reserveosas.model.NotificationCounts
+import com.ucc.reserveosas.model.NotificationPage
+import com.ucc.reserveosas.model.NotificationTarget
 import com.ucc.reserveosas.model.RequestDetail
 import com.ucc.reserveosas.model.RequestPage
 import com.ucc.reserveosas.model.SignedOut
@@ -60,6 +65,7 @@ interface ReserveApi {
         @Query("per_page") perPage: Int,
     ): Response<ApiResult<RequestPage>>
     @GET("requests/show") suspend fun request(@Query("id") id: Int): Response<ApiResult<RequestDetail>>
+    @GET("requests/show") suspend fun requestByRef(@Query("ref") ref: String): Response<ApiResult<RequestDetail>>
     @POST("requests/endorse") suspend fun endorse(@Body body: EndorseBody): Response<ApiResult<EndorseResult>>
 
     // New request and drafts (screen 3). Text fields go in [fields]; PDFs (documents[<key>]) and
@@ -90,6 +96,15 @@ interface ReserveApi {
     @GET("reschedules") suspend fun reschedules(): Response<ApiResult<RescheduleOverview>>
     @POST("reschedules") suspend fun requestReschedule(@Body body: RescheduleBody): Response<ApiResult<RescheduleResult>>
     @POST("reschedules/withdraw") suspend fun withdrawReschedule(@Body body: IdBody): Response<ApiResult<RescheduleResult>>
+
+    // Notifications and notices (screen 5).
+    @GET("notifications") suspend fun notifications(@Query("page") page: Int, @Query("per_page") perPage: Int): Response<ApiResult<NotificationPage>>
+    @POST("notifications/read") suspend fun markNotificationRead(@Body body: NotificationTarget): Response<ApiResult<NotificationCounts>>
+    @POST("notifications/delete") suspend fun deleteNotification(@Body body: NotificationTarget): Response<ApiResult<NotificationCounts>>
+    @GET("notifications/bin") suspend fun notificationBin(@Query("page") page: Int, @Query("per_page") perPage: Int): Response<ApiResult<NotificationBinPage>>
+    @POST("notifications/restore") suspend fun restoreNotification(@Body body: NotificationTarget): Response<ApiResult<NotificationCounts>>
+    @POST("notifications/purge") suspend fun purgeNotification(@Body body: NotificationTarget): Response<ApiResult<NotificationCounts>>
+    @GET("notices") suspend fun notices(): Response<ApiResult<NoticeList>>
 
     /** A document's `download_url` (the PDF itself, not JSON). */
     @Streaming @GET suspend fun download(@Url url: String): Response<ResponseBody>

@@ -70,8 +70,8 @@ object HomeMenu {
         sections += HomeSection(
             "General",
             listOf(
-                HomeItem("Notifications", "Updates on your requests, with a recycle bin", 5),
-                HomeItem("Updates & notices", "Announcements from OSAS", 5),
+                HomeItem("Notifications", "Updates on your requests, with a recycle bin", null, Destination.Notifications),
+                HomeItem("Updates & notices", "Announcements from OSAS", null, Destination.Notices),
                 HomeItem("Calendar", "Approved activities and closed dates", 9),
                 HomeItem("Profile", "Your name, email and photo", 9),
             )

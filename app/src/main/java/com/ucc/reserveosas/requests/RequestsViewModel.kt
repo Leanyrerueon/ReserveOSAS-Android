@@ -167,6 +167,32 @@ class RequestsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun reloadDetail() = loadDetail(pull = true)
 
+    /**
+     * Opens a request by its reference code (from a notification). Calls [onFound] with its id once
+     * loaded, so the details screen shows it without loading it again; [onError] if it can't be opened.
+     */
+    fun openDetailByRef(ref: String, onFound: (Int) -> Unit, onError: (String) -> Unit) {
+        detailJob?.cancel()
+        detailJob = viewModelScope.launch {
+            when (val r = apiCall { requestByRef(ref) }) {
+                is Outcome.Ok -> {
+                    if (detailId != r.data.id) {
+                        signedPdf?.file?.delete()
+                        signedPdf = null
+                        signedAgree = false
+                    }
+                    detailId = r.data.id
+                    detail = r.data
+                    detailError = null
+                    actionMessage = null
+                    actionError = null
+                    onFound(r.data.id)
+                }
+                is Outcome.Fail -> onError(r.message)
+            }
+        }
+    }
+
     private fun loadDetail(pull: Boolean) {
         val id = detailId ?: return
         detailJob?.cancel()

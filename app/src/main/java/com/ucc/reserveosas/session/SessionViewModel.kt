@@ -216,6 +216,17 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** New unread counts from the notification screens, so the Home badges match right away. */
+    fun updateUnread(notifications: Int? = null, notices: Int? = null) {
+        val s = _state.value as? SessionState.SignedIn ?: return
+        val u = s.user
+        val updated = u.copy(
+            unread_notifications = notifications ?: u.unread_notifications,
+            unread_notices = notices ?: u.unread_notices,
+        )
+        if (updated != u) _state.value = s.copy(user = updated)
+    }
+
     fun clearHomeMessage() {
         homeMessage = null
     }
