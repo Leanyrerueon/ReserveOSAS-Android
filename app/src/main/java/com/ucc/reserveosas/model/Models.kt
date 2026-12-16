@@ -562,3 +562,48 @@ data class ReportActivity(
     val campus_name: String?,
     val category: String?,
 )
+
+// ---- Super Admin: users (screen 8b) ----
+
+/** GET admin/users: one page (25) of accounts, and the role list. */
+data class AdminUserPage(
+    val items: List<AdminUser>?,
+    val page: Int,
+    val per_page: Int,
+    val total: Int,
+    val total_pages: Int,
+    val roles: List<KeyLabel>?,
+)
+
+data class AdminUser(
+    val id: Int,
+    val email: String,
+    val full_name: String?,
+    val first_name: String?,
+    val middle_name: String?,
+    val last_name: String?,
+    val role: String,
+    val role_label: String?,
+    val campus_id: Int?,
+    val campus_name: String?,
+    val is_active: Boolean,
+    val email_verified: Boolean?,
+    val must_change_password: Boolean,
+    val created_at: String?,
+)
+
+/** Create ([user_id] null) or update an account. campus_id null = no campus. */
+data class UserBody(
+    val user_id: Int?,
+    val first_name: String,
+    val middle_name: String,
+    val last_name: String,
+    val email: String,
+    val role: String,
+    val campus_id: Int?,
+)
+
+data class UserIdBody(val user_id: Int)
+
+/** Every admin change answers with a message; creating a user or resetting a password adds the temporary password. */
+data class AdminResult(val message: String?, val temporary_password: String?)

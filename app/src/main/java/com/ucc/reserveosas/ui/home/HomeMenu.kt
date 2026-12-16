@@ -58,7 +58,7 @@ object HomeMenu {
                     sections += HomeSection(
                         "Super Admin",
                         listOf(
-                            HomeItem("Users", "Accounts, roles, temporary passwords", 8),
+                            HomeItem("Users", "Accounts, roles, temporary passwords", null, Destination.Users),
                             HomeItem("Campuses, venues and organizations", "What requests can choose from", 8),
                             HomeItem("Activity types and holidays", "Types, closed dates and the holiday feed", 8),
                             HomeItem("Notices and settings", "Announcements, system settings, data clean-up", 8),
