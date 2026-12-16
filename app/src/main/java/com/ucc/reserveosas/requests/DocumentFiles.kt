@@ -32,7 +32,17 @@ object DocumentFiles {
     suspend fun downloadRequestForm(context: Context, requestId: Int): Result =
         fetch(context, Api.BASE_URL + "requests/print?id=" + requestId, "request_form_$requestId.pdf")
 
-    private suspend fun fetch(context: Context, url: String, fileName: String): Result = withContext(Dispatchers.IO) {
+    /** The monthly report as CSV (GET reports/export), the same file as the website's export. */
+    suspend fun downloadReportCsv(context: Context, month: String, campusId: String, status: String): Result =
+        fetch(
+            context,
+            Api.BASE_URL + "reports/export?month=$month&campus_id=$campusId&status=$status",
+            "ReserveOSAS_report_${month}_$status.csv",
+            textAllowed = true,
+        )
+
+    /** [textAllowed]: a CSV is text; for PDFs a text answer means an error page. */
+    private suspend fun fetch(context: Context, url: String, fileName: String, textAllowed: Boolean = false): Result = withContext(Dispatchers.IO) {
         try {
             val res = Api.service.download(url)
             val body = res.body()
@@ -44,8 +54,10 @@ object DocumentFiles {
                 res.code() == 403 -> Result.Failed("You are not allowed to open this document.")
                 res.code() == 404 -> Result.Failed("This document's file was not found on the server. Ask OSAS to check it.")
                 !res.isSuccessful || body == null -> Result.Failed("Could not download the document (error ${res.code()}). Please try again.")
-                body.contentType()?.type == "text" ->   // An HTML error page instead of the file.
+                !textAllowed && body.contentType()?.type == "text" ->   // An HTML error page instead of the file.
                     Result.Failed("The server did not send a PDF. Please try again later.")
+                textAllowed && body.contentType()?.subtype == "html" ->
+                    Result.Failed("The server did not send the file. Please try again later.")
                 else -> {
                     val dir = File(context.cacheDir, "documents").apply { mkdirs() }
                     val file = File(dir, fileName)
@@ -57,6 +69,22 @@ object DocumentFiles {
             throw e
         } catch (e: IOException) {
             Result.Failed("Could not reach the server. Check your internet connection and try again.")
+        }
+    }
+
+    /** Offers a downloaded file (e.g. a report CSV) to other apps: Sheets, Drive, Gmail… */
+    fun share(context: Context, file: File, mimeType: String, title: String): String? {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        val send = Intent(Intent.ACTION_SEND)
+            .setType(mimeType)
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .putExtra(Intent.EXTRA_SUBJECT, title)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return try {
+            context.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            null
+        } catch (e: ActivityNotFoundException) {
+            "No app on this phone can open or share this file."
         }
     }
 

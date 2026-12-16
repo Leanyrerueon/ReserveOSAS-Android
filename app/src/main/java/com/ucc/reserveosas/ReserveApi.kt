@@ -19,6 +19,7 @@ import com.ucc.reserveosas.model.EndorseBody
 import com.ucc.reserveosas.model.EndorseResult
 import com.ucc.reserveosas.model.LoginBody
 import com.ucc.reserveosas.model.LoginData
+import com.ucc.reserveosas.model.MonthlyReport
 import com.ucc.reserveosas.model.NoticeList
 import com.ucc.reserveosas.model.NotificationBinPage
 import com.ucc.reserveosas.model.NotificationCounts
@@ -143,6 +144,9 @@ interface ReserveApi {
         @Query("campus_id") campusId: Int?,
     ): Response<ApiResult<BulkPreview>>
     @POST("review/bulk-cancel") suspend fun bulkCancel(@Body body: BulkCancelBody): Response<ApiResult<BulkCancelResult>>
+
+    // Reports (screen 8a). campus_id: "all" or an id (Super Admin only; staff always get their campus).
+    @GET("reports") suspend fun report(@Query("month") month: String, @Query("campus_id") campusId: String): Response<ApiResult<MonthlyReport>>
 
     /** QR check (screen 6). Works without sign-in; every scan is logged by the server. */
     @GET("qr/verify") suspend fun verifyQr(@Query("code") code: String): Response<ApiResult<QrResult>>

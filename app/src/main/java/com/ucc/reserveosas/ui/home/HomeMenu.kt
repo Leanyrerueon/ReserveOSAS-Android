@@ -50,7 +50,7 @@ object HomeMenu {
                         HomeItem("Reschedule requests", "Approve or reject requested new dates", null, Destination.ReviewQueue("reschedules")),
                         HomeItem("File for an organizer", "Office request, saved as pre-approved", null, Destination.OfficeRequest),
                         HomeItem("Bulk cancel", "Cancel every activity in a date range (e.g. class suspension)", null, Destination.BulkCancel),
-                        HomeItem("Reports", "Monthly report and CSV export", 8),
+                        HomeItem("Reports", "Monthly report and CSV export", null, Destination.Reports),
                         HomeItem("QR scanner", "Check that an activity is authorized", null, Destination.QrScanner),
                     )
                 )
