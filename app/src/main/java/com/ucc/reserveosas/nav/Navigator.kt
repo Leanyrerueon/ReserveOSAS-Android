@@ -28,6 +28,8 @@ sealed interface Destination {
     data object Users : Destination
     /** Add ([userId] null) or edit an account. */
     data class UserForm(val userId: Int?) : Destination
+    /** A Super Admin catalog page: campuses, organizations, venues or activity types. */
+    data class Catalog(val kind: com.ucc.reserveosas.admin.CatalogKind) : Destination
 }
 
 /**

@@ -19,7 +19,11 @@ import com.ucc.reserveosas.model.EndorseBody
 import com.ucc.reserveosas.model.EndorseResult
 import com.ucc.reserveosas.model.LoginBody
 import com.ucc.reserveosas.model.AdminResult
+import com.ucc.reserveosas.model.ActivityTypeList
 import com.ucc.reserveosas.model.AdminUserPage
+import com.ucc.reserveosas.model.CampusList
+import com.ucc.reserveosas.model.OrganizationList
+import com.ucc.reserveosas.model.VenueList
 import com.ucc.reserveosas.model.LoginData
 import com.ucc.reserveosas.model.UserBody
 import com.ucc.reserveosas.model.UserIdBody
@@ -62,6 +66,7 @@ import retrofit2.http.GET
 import retrofit2.http.Multipart
 import retrofit2.http.Part
 import retrofit2.http.PartMap
+import retrofit2.http.Path
 import retrofit2.http.POST
 import retrofit2.http.Query
 import retrofit2.http.Streaming
@@ -164,6 +169,21 @@ interface ReserveApi {
     @POST("admin/users/update") suspend fun updateUser(@Body body: UserBody): Response<ApiResult<AdminResult>>
     @POST("admin/users/toggle-active") suspend fun toggleUserActive(@Body body: UserIdBody): Response<ApiResult<AdminResult>>
     @POST("admin/users/reset-password") suspend fun resetUserPassword(@Body body: UserIdBody): Response<ApiResult<AdminResult>>
+
+    // Super Admin catalog pages (screen 8c).
+    @GET("admin/campuses") suspend fun adminCampuses(): Response<ApiResult<CampusList>>
+    @GET("admin/organizations") suspend fun adminOrganizations(): Response<ApiResult<OrganizationList>>
+    @GET("admin/venues") suspend fun adminVenues(): Response<ApiResult<VenueList>>
+    @GET("admin/activity-types") suspend fun adminActivityTypes(): Response<ApiResult<ActivityTypeList>>
+
+    /**
+     * Any Super Admin change, e.g. "venues/update" or "campuses/toggle-status" (API.md, Super Admin).
+     * The body uses the website's field names; null values are left out.
+     */
+    @POST("admin/{action}") suspend fun adminAction(
+        @Path(value = "action", encoded = true) action: String,
+        @Body body: Map<String, @JvmSuppressWildcards Any?>,
+    ): Response<ApiResult<AdminResult>>
 
     /** QR check (screen 6). Works without sign-in; every scan is logged by the server. */
     @GET("qr/verify") suspend fun verifyQr(@Query("code") code: String): Response<ApiResult<QrResult>>

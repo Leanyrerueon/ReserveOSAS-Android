@@ -27,6 +27,7 @@ import com.ucc.reserveosas.notifications.NotificationsViewModel
 import com.ucc.reserveosas.qr.QrViewModel
 import com.ucc.reserveosas.requests.RequestsViewModel
 import com.ucc.reserveosas.reschedule.RescheduleViewModel
+import com.ucc.reserveosas.admin.CatalogViewModel
 import com.ucc.reserveosas.admin.UsersViewModel
 import com.ucc.reserveosas.reports.ReportsViewModel
 import com.ucc.reserveosas.review.ReviewViewModel
@@ -44,6 +45,7 @@ import com.ucc.reserveosas.ui.qr.QrScannerScreen
 import com.ucc.reserveosas.ui.requests.RequestDetailScreen
 import com.ucc.reserveosas.ui.reschedule.RescheduleFormScreen
 import com.ucc.reserveosas.ui.reschedule.ReschedulesScreen
+import com.ucc.reserveosas.ui.admin.CatalogScreen
 import com.ucc.reserveosas.ui.admin.UserFormScreen
 import com.ucc.reserveosas.ui.admin.UsersScreen
 import com.ucc.reserveosas.ui.reports.ReportsScreen
@@ -63,13 +65,14 @@ class MainActivity : ComponentActivity() {
     private val review: ReviewViewModel by viewModels()
     private val reports: ReportsViewModel by viewModels()
     private val users: UsersViewModel by viewModels()
+    private val catalog: CatalogViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             ReserveOSASTheme {
-                ReserveApp(session, nav, requests, newRequest, reschedule, notifications, qr, review, reports, users)
+                ReserveApp(session, nav, requests, newRequest, reschedule, notifications, qr, review, reports, users, catalog)
             }
         }
     }
@@ -94,6 +97,7 @@ fun ReserveApp(
     review: ReviewViewModel,
     reports: ReportsViewModel,
     users: UsersViewModel,
+    catalog: CatalogViewModel,
 ) {
     val state by session.state.collectAsState()
     var guestScanner by rememberSaveable { mutableStateOf(false) }
@@ -110,6 +114,7 @@ fun ReserveApp(
             review.reset()
             reports.reset()
             users.reset()
+            catalog.reset()
         }
     }
 
@@ -237,6 +242,8 @@ fun ReserveApp(
                         onBack = { nav.back() },
                         onOpenUser = { nav.open(Destination.UserForm(it)) },
                     )
+
+                    is Destination.Catalog -> CatalogScreen(vm = catalog, kind = dest.kind, onBack = { nav.back() })
 
                     is Destination.UserForm -> UserFormScreen(
                         vm = users,
