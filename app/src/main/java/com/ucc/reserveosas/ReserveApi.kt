@@ -29,6 +29,8 @@ import com.ucc.reserveosas.model.SettingList
 import com.ucc.reserveosas.model.OrganizationList
 import com.ucc.reserveosas.model.VenueList
 import com.ucc.reserveosas.model.LoginData
+import com.ucc.reserveosas.model.ProfileEmailBody
+import com.ucc.reserveosas.model.ProfileNameBody
 import com.ucc.reserveosas.model.UserBody
 import com.ucc.reserveosas.model.UserIdBody
 import com.ucc.reserveosas.model.MonthlyReport
@@ -200,6 +202,23 @@ interface ReserveApi {
         @Path(value = "action", encoded = true) action: String,
         @Body body: Map<String, @JvmSuppressWildcards Any?>,
     ): Response<ApiResult<AdminResult>>
+
+    /**
+     * Calendar (screen 9). Not the API's {ok, data} format but the website's {success, events, holidays}
+     * (events and holidays are maps by date, sent as [] when empty), so it is read as raw JSON.
+     * campus_id: "all" or an id (only faculty advisers and the Super Admin can choose).
+     */
+    @GET("calendar/events") suspend fun calendarEvents(
+        @Query("year") year: Int,
+        @Query("month") month: Int,
+        @Query("campus_id") campusId: String,
+    ): Response<com.google.gson.JsonObject>
+
+    // Profile (screen 9): each answers with the updated user (as GET me, without the unread counts).
+    @POST("profile/name") suspend fun updateName(@Body body: ProfileNameBody): Response<ApiResult<User>>
+    @POST("profile/email") suspend fun updateEmail(@Body body: ProfileEmailBody): Response<ApiResult<User>>
+    @Multipart @POST("profile/photo") suspend fun uploadPhoto(@Part photo: MultipartBody.Part): Response<ApiResult<User>>
+    @POST("profile/photo/remove") suspend fun removePhoto(): Response<ApiResult<User>>
 
     /** QR check (screen 6). Works without sign-in; every scan is logged by the server. */
     @GET("qr/verify") suspend fun verifyQr(@Query("code") code: String): Response<ApiResult<QrResult>>

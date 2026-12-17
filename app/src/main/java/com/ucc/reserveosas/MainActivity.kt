@@ -29,6 +29,8 @@ import com.ucc.reserveosas.requests.RequestsViewModel
 import com.ucc.reserveosas.reschedule.RescheduleViewModel
 import com.ucc.reserveosas.admin.CatalogViewModel
 import com.ucc.reserveosas.admin.SystemAdminViewModel
+import com.ucc.reserveosas.calendar.CalendarViewModel
+import com.ucc.reserveosas.profile.ProfileViewModel
 import com.ucc.reserveosas.admin.UsersViewModel
 import com.ucc.reserveosas.reports.ReportsViewModel
 import com.ucc.reserveosas.review.ReviewViewModel
@@ -47,6 +49,8 @@ import com.ucc.reserveosas.ui.requests.RequestDetailScreen
 import com.ucc.reserveosas.ui.reschedule.RescheduleFormScreen
 import com.ucc.reserveosas.ui.reschedule.ReschedulesScreen
 import com.ucc.reserveosas.ui.admin.AuditLogScreen
+import com.ucc.reserveosas.ui.calendar.CalendarScreen
+import com.ucc.reserveosas.ui.profile.ProfileScreen
 import com.ucc.reserveosas.ui.admin.CatalogScreen
 import com.ucc.reserveosas.ui.admin.HolidaysScreen
 import com.ucc.reserveosas.ui.admin.NoticesAdminScreen
@@ -72,13 +76,15 @@ class MainActivity : ComponentActivity() {
     private val users: UsersViewModel by viewModels()
     private val catalog: CatalogViewModel by viewModels()
     private val system: SystemAdminViewModel by viewModels()
+    private val calendar: CalendarViewModel by viewModels()
+    private val profile: ProfileViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             ReserveOSASTheme {
-                ReserveApp(session, nav, requests, newRequest, reschedule, notifications, qr, review, reports, users, catalog, system)
+                ReserveApp(session, nav, requests, newRequest, reschedule, notifications, qr, review, reports, users, catalog, system, calendar, profile)
             }
         }
     }
@@ -105,6 +111,8 @@ fun ReserveApp(
     users: UsersViewModel,
     catalog: CatalogViewModel,
     system: SystemAdminViewModel,
+    calendar: CalendarViewModel,
+    profile: ProfileViewModel,
 ) {
     val state by session.state.collectAsState()
     var guestScanner by rememberSaveable { mutableStateOf(false) }
@@ -123,6 +131,8 @@ fun ReserveApp(
             users.reset()
             catalog.reset()
             system.reset()
+            calendar.reset()
+            profile.reset()
         }
     }
 
@@ -256,6 +266,30 @@ fun ReserveApp(
                     Destination.AdminNotices -> NoticesAdminScreen(vm = system, onBack = { nav.back() })
                     Destination.Holidays -> HolidaysScreen(vm = system, onBack = { nav.back() })
                     Destination.SystemSettings -> SettingsAdminScreen(vm = system, onBack = { nav.back() })
+                    Destination.Calendar -> {
+                        // Faculty advisers and the Super Admin can pick a campus; everyone else sees their own.
+                        val canPickCampus = role == "faculty_adviser" || role == "osas_admin"
+                        LaunchedEffect(canPickCampus) { if (role == "faculty_adviser") newRequest.loadOptions() }
+                        CalendarScreen(
+                            vm = calendar,
+                            campuses = when (role) {
+                                "osas_admin" -> review.options?.campuses.orEmpty()
+                                "faculty_adviser" -> newRequest.options?.campuses.orEmpty()
+                                else -> emptyList()
+                            },
+                            onBack = { nav.back() },
+                            onOpenRequest = if (isOsas) ({ id: Int -> nav.open(Destination.RequestDetail(id)) }) else null,
+                        )
+                    }
+
+                    Destination.Profile -> ProfileScreen(
+                        vm = profile,
+                        user = s.user,
+                        onBack = { nav.back() },
+                        onUser = session::replaceUser,
+                        onChangePassword = session::openChangePassword,
+                    )
+
                     Destination.AuditLog -> AuditLogScreen(
                         vm = system,
                         onBack = { nav.back() },

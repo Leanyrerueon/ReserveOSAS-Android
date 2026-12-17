@@ -745,3 +745,35 @@ data class AuditPage(
     val total: Int,
     val total_pages: Int,
 )
+
+// ---- Calendar and profile (screen 9) ----
+
+/**
+ * One activity on GET calendar/events (the website's own format: `{success, events, holidays}`).
+ * OSAS also get [expected_participants], [organization_name] and [submitted_by_name].
+ */
+data class CalendarEvent(
+    val id: Int,
+    val reference_code: String?,
+    val title: String?,
+    val activity_type: String?,
+    val start_time: String?,
+    val end_time: String?,
+    val status: String,
+    val status_label: String?,
+    val is_tentative: Boolean?,
+    val end_date: String?,
+    val campus_id: Int?,
+    val campus_name: String?,
+    val venue: String?,
+    val expected_participants: Int?,
+    val organization_name: String?,
+    val submitted_by_name: String?,
+)
+
+/** A holiday or closed date; [blocking] ones (regular holidays, OSAS closures) refuse requests. */
+data class CalendarHoliday(val name: String?, val type: String?, val label: String?, val blocking: Boolean)
+
+data class ProfileNameBody(val first_name: String, val middle_name: String, val last_name: String)
+
+data class ProfileEmailBody(val email: String, val current_password: String)
