@@ -670,3 +670,78 @@ fun com.google.gson.JsonElement?.labelMap(): Map<String, String> {
     val o = this?.takeIf { it.isJsonObject }?.asJsonObject ?: return emptyMap()
     return o.entrySet().associate { (k, v) -> k to (runCatching { v.asString }.getOrDefault(k)) }
 }
+
+// ---- Super Admin: notices, holidays, settings, audit log (screen 8d) ----
+
+data class AdminNotice(
+    val notice_id: Int,
+    val title: String?,
+    val body: String?,
+    val notice_type: String?,
+    val audience: String?,
+    val version_label: String?,
+    val show_until: String?,
+    val is_pinned: Boolean,
+    val is_published: Boolean,
+    val created_by_name: String?,
+    val created_at: String?,
+    val read_count: Int?,
+)
+
+/** [types] and [audiences]: key → label (JsonElement, see countMap/labelMap). */
+data class AdminNoticeList(
+    val items: List<AdminNotice>?,
+    val types: com.google.gson.JsonElement?,
+    val audiences: com.google.gson.JsonElement?,
+)
+
+data class AdminHoliday(
+    val holiday_id: Int,
+    val holiday_date: String?,
+    val name: String?,
+    val holiday_type: String?,
+    /** "google" (from the feed) or "manual" (added by OSAS). */
+    val source: String?,
+    /** "0"/"1" as text (the API only turns is_… and needs_… columns into true/false). */
+    val type_locked: String?,
+    val is_hidden: Boolean,
+    val created_by_name: String?,
+) {
+    val fromFeed: Boolean get() = source == "google"
+}
+
+data class HolidayList(
+    val year: Int,
+    val items: List<AdminHoliday>?,
+    val types: com.google.gson.JsonElement?,
+    val enabled: Boolean?,
+    val feed_url: String?,
+    val last_sync: String?,
+    val last_error: String?,
+)
+
+/** Every setting is a whole number; the server checks its allowed range. */
+data class AdminSetting(val setting_key: String, val setting_value: String?, val label: String?, val description: String?)
+
+data class SettingList(val items: List<AdminSetting>?)
+
+data class AuditEntry(
+    val audit_id: Int,
+    val user_id: Int?,
+    val action: String?,
+    val details: String?,
+    val related_request_id: Int?,
+    val ip_address: String?,
+    val created_at: String?,
+    val full_name: String?,
+    val email: String?,
+)
+
+data class AuditPage(
+    val items: List<AuditEntry>?,
+    val actions: List<String>?,
+    val page: Int,
+    val per_page: Int,
+    val total: Int,
+    val total_pages: Int,
+)

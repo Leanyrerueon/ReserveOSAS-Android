@@ -64,9 +64,10 @@ object HomeMenu {
                             HomeItem("Organizations", "Organizations and their advisers", null, Destination.Catalog(CatalogKind.Organizations)),
                             HomeItem("Venues", "What requesters pick from, per campus, with capacity", null, Destination.Catalog(CatalogKind.Venues)),
                             HomeItem("Activity types", "Types on the request form, curricular or non-academic", null, Destination.Catalog(CatalogKind.ActivityTypes)),
-                            HomeItem("Holidays", "Closed dates and the holiday feed", 8),
-                            HomeItem("Notices and settings", "Announcements, system settings, data clean-up", 8),
-                            HomeItem("Audit log", "Who did what, and when", 8),
+                            HomeItem("Holidays", "Closed dates and the holiday feed", null, Destination.Holidays),
+                            HomeItem("Post notices", "Announcements for everyone, requesters or OSAS", null, Destination.AdminNotices),
+                            HomeItem("System settings", "Lead times, file sizes, timeouts, data clean-up", null, Destination.SystemSettings),
+                            HomeItem("Audit log", "Who did what, and when", null, Destination.AuditLog),
                         )
                     )
                 }
