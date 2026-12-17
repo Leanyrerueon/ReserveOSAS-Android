@@ -504,3 +504,61 @@ data class BulkCancelBody(
 data class BulkCancelResult(val message: String?, val skipped: List<BulkSkipped>?)
 
 data class BulkSkipped(val reference_code: String?, val title: String?, val reason: String?)
+
+// ---- Reports (screen 8a): GET reports, GET reports/export ----
+
+/** GET reports: the website's monthly report. */
+data class MonthlyReport(
+    val month: String?,
+    val month_label: String?,
+    val campus_id: Int?,
+    val campus_name: String?,
+    /** Status group key (approved, cancelled, pending…) → its counts, in the website's order. */
+    val summary: Map<String, ReportRow>?,
+    val totals: ReportCounts?,
+    val approval_rate: ApprovalRate?,
+    /**
+     * Activity type → counts, busiest first (up to 8). JsonElement: PHP sends `[]` instead of `{}`
+     * when the month is empty, which a Map field can't read. Use [topTypes].
+     */
+    val top_types: com.google.gson.JsonElement?,
+    val activities: List<ReportActivity>?,
+) {
+    val topTypes: List<Pair<String, ReportCounts>>
+        get() {
+            val obj = top_types?.takeIf { it.isJsonObject }?.asJsonObject ?: return emptyList()
+            return obj.entrySet().map { (name, v) ->
+                val o = v.takeIf { it.isJsonObject }?.asJsonObject
+                name to ReportCounts(
+                    curricular = o?.get("curricular")?.asInt ?: 0,
+                    non_academic = o?.get("non_academic")?.asInt ?: 0,
+                    all = null,
+                )
+            }
+        }
+}
+
+data class ReportRow(val label: String?, val curricular: Int, val non_academic: Int, val all: Int)
+
+data class ReportCounts(val curricular: Int, val non_academic: Int, val all: Int?)
+
+/** Percent of decided requests that were approved; null when nothing was decided. */
+data class ApprovalRate(val curricular: Int?, val non_academic: Int?, val all: Int?)
+
+/** One request of the month (database column names). [category] is curricular or non_academic. */
+data class ReportActivity(
+    val request_id: Int,
+    val reference_code: String?,
+    val activity_title: String?,
+    val activity_type: String?,
+    val activity_date: String?,
+    val end_date: String?,
+    val start_time: String?,
+    val end_time: String?,
+    val venue: String?,
+    val is_off_campus: Boolean?,
+    val status: String,
+    val organization_name: String?,
+    val campus_name: String?,
+    val category: String?,
+)

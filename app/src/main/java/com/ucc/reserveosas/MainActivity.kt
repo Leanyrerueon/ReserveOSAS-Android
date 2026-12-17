@@ -27,6 +27,7 @@ import com.ucc.reserveosas.notifications.NotificationsViewModel
 import com.ucc.reserveosas.qr.QrViewModel
 import com.ucc.reserveosas.requests.RequestsViewModel
 import com.ucc.reserveosas.reschedule.RescheduleViewModel
+import com.ucc.reserveosas.reports.ReportsViewModel
 import com.ucc.reserveosas.review.ReviewViewModel
 import com.ucc.reserveosas.session.SessionState
 import com.ucc.reserveosas.session.SessionViewModel
@@ -42,6 +43,7 @@ import com.ucc.reserveosas.ui.qr.QrScannerScreen
 import com.ucc.reserveosas.ui.requests.RequestDetailScreen
 import com.ucc.reserveosas.ui.reschedule.RescheduleFormScreen
 import com.ucc.reserveosas.ui.reschedule.ReschedulesScreen
+import com.ucc.reserveosas.ui.reports.ReportsScreen
 import com.ucc.reserveosas.ui.review.BulkCancelScreen
 import com.ucc.reserveosas.ui.review.ReviewQueueScreen
 import com.ucc.reserveosas.ui.requests.RequestListScreen
@@ -56,13 +58,14 @@ class MainActivity : ComponentActivity() {
     private val notifications: NotificationsViewModel by viewModels()
     private val qr: QrViewModel by viewModels()
     private val review: ReviewViewModel by viewModels()
+    private val reports: ReportsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             ReserveOSASTheme {
-                ReserveApp(session, nav, requests, newRequest, reschedule, notifications, qr, review)
+                ReserveApp(session, nav, requests, newRequest, reschedule, notifications, qr, review, reports)
             }
         }
     }
@@ -85,6 +88,7 @@ fun ReserveApp(
     notifications: NotificationsViewModel,
     qr: QrViewModel,
     review: ReviewViewModel,
+    reports: ReportsViewModel,
 ) {
     val state by session.state.collectAsState()
     var guestScanner by rememberSaveable { mutableStateOf(false) }
@@ -99,6 +103,7 @@ fun ReserveApp(
             notifications.reset()
             qr.clear()
             review.reset()
+            reports.reset()
         }
     }
 
@@ -219,6 +224,13 @@ fun ReserveApp(
                     )
 
                     Destination.BulkCancel -> BulkCancelScreen(vm = review, onBack = { nav.back() })
+
+                    Destination.Reports -> ReportsScreen(
+                        vm = reports,
+                        campuses = review.options?.campuses.orEmpty(),   // Super Admin only; staff get none.
+                        onBack = { nav.back() },
+                        onOpenRequest = { nav.open(Destination.RequestDetail(it)) },
+                    )
 
                     is Destination.ReviewQueue -> ReviewQueueScreen(
                         vm = review,

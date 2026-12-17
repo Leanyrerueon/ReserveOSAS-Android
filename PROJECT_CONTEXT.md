@@ -91,6 +91,8 @@ Deployed by FTP (WinSCP). The old InfinityFree site redirects everything to Host
 | `ui/qr/QrScannerScreen.kt` | Scanner screen (big Authorized / Not Authorized / Expired result, code typed by hand as a fallback); from Home (OSAS) and from the sign-in screen (guards, no account) |
 | `review/ReviewViewModel.kt` | OSAS Manage Requests: To review / For signing / Reschedules tabs, campus filter (Super Admin), reason lists, reschedule decisions, Home badge counts; bulk cancel (preview, select, cancel) |
 | `ui/review/` | Queue and Bulk cancel screens; `ReasonDialog` (reason list + details, "Others" needs details) and the cancel dialog. Office filing reuses the New Request form (`office` mode in NewRequestViewModel) |
+| `reports/ReportsViewModel.kt` | Monthly report (month, campus filter for the Super Admin), CSV export |
+| `ui/reports/ReportsScreen.kt` | Report: totals and approval rate, counts by status, top activity types (plain bars, no chart library), the month's requests with a status filter, CSV share |
 | `ui/components/Terms.kt` | Terms of Agreement block (server text from form-options, built-in copy as fallback) |
 | `ui/components/RemoteImage.kt` | Loads a server image (QR code) without an image library |
 | `MainActivity.kt` | Chooses the screen from the session state and the back stack; calls `refresh()` in `onResume`; resets the stack and requests data on sign-out |
@@ -149,8 +151,8 @@ To avoid it, run git from Android Studio's terminal, or don't keep this folder o
 | 4 | Signed form upload, reschedule, cancel, resubmit | requesters | `requests/signed-form`, `reschedules`, `requests/cancel`, `requests/resubmit`, `requests/print` | done (tested on a phone) |
 | 5 | Notifications (with recycle bin) and notices | everyone | `notifications/*`, `notices` | done (tested on a phone) |
 | 6 | QR scanner | guards, OSAS | `qr/verify` (no sign-in) | done (tested on a phone) |
-| 7 | Review queue and actions | OSAS staff | `review/*` (incl. office requests, bulk cancel) | queue and review actions done (tested on a phone); 7b office filing and bulk cancel written, to test on a phone |
-| 8 | Reports, Super Admin pages | OSAS, Super Admin | `reports`, `admin/*` | **next** |
+| 7 | Review queue and actions | OSAS staff | `review/*` (incl. office requests, bulk cancel) | done (tested on a phone) |
+| 8 | Reports, Super Admin pages | OSAS, Super Admin | `reports`, `admin/*` | 8a reports written, to test on a phone; **next: 8b** users, then 8c campuses/organizations/venues/activity types, 8d notices/holidays/settings/audit log |
 | 9 | Calendar, profile | everyone | `calendar/events`, `profile/*` | |
 | 10 | Push notifications (FCM) | everyone | needs a Firebase project first | later |
 

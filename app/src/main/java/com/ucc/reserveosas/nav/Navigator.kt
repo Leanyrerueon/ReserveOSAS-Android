@@ -24,6 +24,7 @@ sealed interface Destination {
     /** OSAS files a request for an organizer (the New Request form, saved as pre-approved). */
     data object OfficeRequest : Destination
     data object BulkCancel : Destination
+    data object Reports : Destination
 }
 
 /**
