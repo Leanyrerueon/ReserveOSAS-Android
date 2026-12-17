@@ -607,3 +607,66 @@ data class UserIdBody(val user_id: Int)
 
 /** Every admin change answers with a message; creating a user or resetting a password adds the temporary password. */
 data class AdminResult(val message: String?, val temporary_password: String?)
+
+// ---- Super Admin: campuses, organizations, venues, activity types (screen 8c) ----
+// Rows use the database column names. Usage maps are JsonElement: PHP sends `[]` instead of `{}` when empty.
+
+data class AdminCampus(val campus_id: Int, val campus_name: String?, val campus_code: String?, val status: String?) {
+    val active: Boolean get() = status != "inactive"
+}
+
+data class CampusList(val items: List<AdminCampus>?)
+
+data class AdminOrganization(
+    val organization_id: Int,
+    val organization_name: String?,
+    val organization_type: String?,
+    val adviser_id: Int?,
+    val adviser_name: String?,
+    val status: String?,
+) {
+    val active: Boolean get() = status != "inactive"
+}
+
+data class OrganizationList(val items: List<AdminOrganization>?, val types: List<String>?, val advisers: List<AdviserOption>?)
+
+data class AdminVenue(
+    val venue_id: Int,
+    val campus_id: Int,
+    val campus_name: String?,
+    val name: String,
+    val capacity: Int?,
+    val sort_order: Int?,
+    val is_active: Boolean,
+)
+
+/** [ready] false = the venues table isn't in the database yet. [usage]: "campusId|lowercase name" → requests. */
+data class VenueList(val ready: Boolean?, val items: List<AdminVenue>?, val usage: com.google.gson.JsonElement?)
+
+data class AdminActivityType(
+    val type_id: Int,
+    val type_name: String,
+    val category: String?,
+    val needs_end_date: Boolean,
+    val sort_order: Int?,
+    val is_active: Boolean,
+)
+
+/** [usage]: type name → requests. [categories]: key → label. */
+data class ActivityTypeList(
+    val items: List<AdminActivityType>?,
+    val usage: com.google.gson.JsonElement?,
+    val categories: com.google.gson.JsonElement?,
+)
+
+/** Reads a `{ "name": number }` map that PHP may send as `[]` when it is empty. */
+fun com.google.gson.JsonElement?.countMap(): Map<String, Int> {
+    val o = this?.takeIf { it.isJsonObject }?.asJsonObject ?: return emptyMap()
+    return o.entrySet().associate { (k, v) -> k to (runCatching { v.asInt }.getOrDefault(0)) }
+}
+
+/** Reads a `{ "key": "label" }` map that PHP may send as `[]` when it is empty. */
+fun com.google.gson.JsonElement?.labelMap(): Map<String, String> {
+    val o = this?.takeIf { it.isJsonObject }?.asJsonObject ?: return emptyMap()
+    return o.entrySet().associate { (k, v) -> k to (runCatching { v.asString }.getOrDefault(k)) }
+}

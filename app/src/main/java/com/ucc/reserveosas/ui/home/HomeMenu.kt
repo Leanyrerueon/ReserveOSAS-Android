@@ -1,5 +1,6 @@
 package com.ucc.reserveosas.ui.home
 
+import com.ucc.reserveosas.admin.CatalogKind
 import com.ucc.reserveosas.nav.Destination
 
 /**
@@ -59,8 +60,11 @@ object HomeMenu {
                         "Super Admin",
                         listOf(
                             HomeItem("Users", "Accounts, roles, temporary passwords", null, Destination.Users),
-                            HomeItem("Campuses, venues and organizations", "What requests can choose from", 8),
-                            HomeItem("Activity types and holidays", "Types, closed dates and the holiday feed", 8),
+                            HomeItem("Campuses", "Add, rename, activate or deactivate", null, Destination.Catalog(CatalogKind.Campuses)),
+                            HomeItem("Organizations", "Organizations and their advisers", null, Destination.Catalog(CatalogKind.Organizations)),
+                            HomeItem("Venues", "What requesters pick from, per campus, with capacity", null, Destination.Catalog(CatalogKind.Venues)),
+                            HomeItem("Activity types", "Types on the request form, curricular or non-academic", null, Destination.Catalog(CatalogKind.ActivityTypes)),
+                            HomeItem("Holidays", "Closed dates and the holiday feed", 8),
                             HomeItem("Notices and settings", "Announcements, system settings, data clean-up", 8),
                             HomeItem("Audit log", "Who did what, and when", 8),
                         )
