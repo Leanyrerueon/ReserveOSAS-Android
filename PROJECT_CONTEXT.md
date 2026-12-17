@@ -101,6 +101,8 @@ Deployed by FTP (WinSCP). The old InfinityFree site redirects everything to Host
 | `ui/admin/UsersScreens.kt` | Users list, add/edit form, temporary-password dialog with Copy |
 | `admin/CatalogViewModel.kt` | Super Admin campuses, organizations, venues, activity types: lists, add/edit, on/off (`CatalogKind` per page; changes go through `POST admin/{action}`) |
 | `ui/admin/CatalogScreen.kt` | One screen for the four pages, with an add/edit dialog per page |
+| `admin/SystemAdminViewModel.kt` | Super Admin notices (post, edit, delete), holidays (per year, add, re-type, hide/remove, restore, feed settings, sync), system settings and the data clean-up, audit log (filters, paging) |
+| `ui/admin/SystemScreens.kt` | Post notices, Holidays, System settings and Audit log screens |
 | `ui/components/Terms.kt` | Terms of Agreement block (server text from form-options, built-in copy as fallback) |
 | `ui/components/RemoteImage.kt` | Loads a server image (QR code) without an image library |
 | `MainActivity.kt` | Chooses the screen from the session state and the back stack; calls `refresh()` in `onResume`; resets the stack and requests data on sign-out |
@@ -160,8 +162,8 @@ To avoid it, run git from Android Studio's terminal, or don't keep this folder o
 | 5 | Notifications (with recycle bin) and notices | everyone | `notifications/*`, `notices` | done (tested on a phone) |
 | 6 | QR scanner | guards, OSAS | `qr/verify` (no sign-in) | done (tested on a phone) |
 | 7 | Review queue and actions | OSAS staff | `review/*` (incl. office requests, bulk cancel) | done (tested on a phone) |
-| 8 | Reports, Super Admin pages | OSAS, Super Admin | `reports`, `admin/*` | 8a reports done (tested on a phone); 8b users done (tested on a phone); 8c campuses/organizations/venues/activity types written, to test on a phone; **next: 8d** notices/holidays/settings/audit log |
-| 9 | Calendar, profile | everyone | `calendar/events`, `profile/*` | |
+| 8 | Reports, Super Admin pages | OSAS, Super Admin | `reports`, `admin/*` | 8a reports done (tested on a phone); 8b users done (tested on a phone); 8c campuses/organizations/venues/activity types done (tested on a phone); 8d notices/holidays/settings/audit log written, to test on a phone. Backups stay on the website |
+| 9 | Calendar, profile | everyone | `calendar/events`, `profile/*` | **next** |
 | 10 | Push notifications (FCM) | everyone | needs a Firebase project first | later |
 
 ## Polish list (after the screens are done)

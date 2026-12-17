@@ -30,6 +30,11 @@ sealed interface Destination {
     data class UserForm(val userId: Int?) : Destination
     /** A Super Admin catalog page: campuses, organizations, venues or activity types. */
     data class Catalog(val kind: com.ucc.reserveosas.admin.CatalogKind) : Destination
+    /** Super Admin system pages (screen 8d). AdminNotices posts notices; Notices (above) reads them. */
+    data object AdminNotices : Destination
+    data object Holidays : Destination
+    data object SystemSettings : Destination
+    data object AuditLog : Destination
 }
 
 /**

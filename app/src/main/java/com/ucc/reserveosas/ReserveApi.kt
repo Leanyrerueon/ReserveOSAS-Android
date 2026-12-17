@@ -21,7 +21,11 @@ import com.ucc.reserveosas.model.LoginBody
 import com.ucc.reserveosas.model.AdminResult
 import com.ucc.reserveosas.model.ActivityTypeList
 import com.ucc.reserveosas.model.AdminUserPage
+import com.ucc.reserveosas.model.AdminNoticeList
+import com.ucc.reserveosas.model.AuditPage
 import com.ucc.reserveosas.model.CampusList
+import com.ucc.reserveosas.model.HolidayList
+import com.ucc.reserveosas.model.SettingList
 import com.ucc.reserveosas.model.OrganizationList
 import com.ucc.reserveosas.model.VenueList
 import com.ucc.reserveosas.model.LoginData
@@ -175,6 +179,18 @@ interface ReserveApi {
     @GET("admin/organizations") suspend fun adminOrganizations(): Response<ApiResult<OrganizationList>>
     @GET("admin/venues") suspend fun adminVenues(): Response<ApiResult<VenueList>>
     @GET("admin/activity-types") suspend fun adminActivityTypes(): Response<ApiResult<ActivityTypeList>>
+
+    // Super Admin system pages (screen 8d); changes go through adminAction below.
+    @GET("admin/notices") suspend fun adminNotices(): Response<ApiResult<AdminNoticeList>>
+    @GET("admin/holidays") suspend fun adminHolidays(@Query("year") year: Int): Response<ApiResult<HolidayList>>
+    @GET("admin/settings") suspend fun adminSettings(): Response<ApiResult<SettingList>>
+    @GET("admin/audit-logs") suspend fun auditLogs(
+        @Query("q") q: String?,
+        @Query("action") action: String?,
+        @Query("from") from: String?,
+        @Query("to") to: String?,
+        @Query("page") page: Int,
+    ): Response<ApiResult<AuditPage>>
 
     /**
      * Any Super Admin change, e.g. "venues/update" or "campuses/toggle-status" (API.md, Super Admin).
