@@ -25,6 +25,9 @@ sealed interface Destination {
     data object OfficeRequest : Destination
     data object BulkCancel : Destination
     data object Reports : Destination
+    data object Users : Destination
+    /** Add ([userId] null) or edit an account. */
+    data class UserForm(val userId: Int?) : Destination
 }
 
 /**
