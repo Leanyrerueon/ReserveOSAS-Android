@@ -35,6 +35,8 @@ sealed interface Destination {
     data object Holidays : Destination
     data object SystemSettings : Destination
     data object AuditLog : Destination
+    data object Calendar : Destination
+    data object Profile : Destination
 }
 
 /**

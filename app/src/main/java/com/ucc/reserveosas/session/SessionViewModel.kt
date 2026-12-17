@@ -216,6 +216,17 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The user changed on the profile screen: show it everywhere and keep it for the next start. */
+    fun replaceUser(user: User) {
+        val s = _state.value as? SessionState.SignedIn ?: return
+        val merged = user.copy(
+            unread_notifications = user.unread_notifications ?: s.user.unread_notifications,
+            unread_notices = user.unread_notices ?: s.user.unread_notices,
+        )
+        _state.value = s.copy(user = merged)
+        viewModelScope.launch { store.saveUser(merged) }
+    }
+
     /** New unread counts from the notification screens, so the Home badges match right away. */
     fun updateUnread(notifications: Int? = null, notices: Int? = null) {
         val s = _state.value as? SessionState.SignedIn ?: return

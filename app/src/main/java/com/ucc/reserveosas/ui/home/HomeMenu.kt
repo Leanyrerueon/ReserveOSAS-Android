@@ -78,8 +78,12 @@ object HomeMenu {
             listOf(
                 HomeItem("Notifications", "Updates on your requests, with a recycle bin", null, Destination.Notifications),
                 HomeItem("Updates & notices", "Announcements from OSAS", null, Destination.Notices),
-                HomeItem("Calendar", "Approved activities and closed dates", 9),
-                HomeItem("Profile", "Your name, email and photo", 9),
+                HomeItem("Calendar", "Approved activities and closed dates", null, Destination.Calendar),
+                HomeItem(
+                    "Profile",
+                    if (role == "osas_staff" || role == "osas_admin") "Your name, email and password" else "Your name, email, photo and password",
+                    null, Destination.Profile,
+                ),
             )
         )
         return sections
