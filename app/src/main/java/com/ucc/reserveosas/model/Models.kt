@@ -777,3 +777,12 @@ data class CalendarHoliday(val name: String?, val type: String?, val label: Stri
 data class ProfileNameBody(val first_name: String, val middle_name: String, val last_name: String)
 
 data class ProfileEmailBody(val email: String, val current_password: String)
+
+// ---- Push notifications (screen 10) ----
+
+/** POST devices/register: this phone's Firebase token, tied on the server to the current sign-in. */
+data class DeviceBody(val token: String, val platform: String = "android", val device_name: String? = null)
+
+data class DeviceTokenBody(val token: String)
+
+data class DeviceResult(val registered: Boolean?, val removed: Boolean?)

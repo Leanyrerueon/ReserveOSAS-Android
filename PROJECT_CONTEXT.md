@@ -63,6 +63,10 @@ Deployed by FTP (WinSCP). The old InfinityFree site redirects everything to Host
   `JsonElement` and read with a helper (`topTypes`, `countMap()`, `labelMap()`), or Gson fails the whole answer.
 - **JVM setter clash:** don't name a function `setX(...)` when the class has a `var x`: Kotlin already
   makes a `setX` for it and the build fails with "Platform declaration clash".
+- **Push (screen 10):** Firebase Cloud Messaging without the google-services Gradle plugin (a risk with
+  AGP 9): `app/build.gradle.kts` reads `app/google-services.json` (never committed) into the string
+  resources Firebase looks for. Without the file the app builds and push is off. Code in `push/`.
+  The server pushes only to devices whose API sign-in is still valid.
 - **No icon library:** Material 3 no longer ships the icons; buttons use text ("Show", "Hide").
 - **Theme:** the website's colours (`#16332a` green, `#f8f4ea` cream), dynamic colour off.
 
@@ -107,6 +111,8 @@ Deployed by FTP (WinSCP). The old InfinityFree site redirects everything to Host
 | `ui/calendar/CalendarScreen.kt` | Month grid (status dots, blocking holidays tinted), legend, the selected day's holiday and activities |
 | `profile/ProfileViewModel.kt` | Name, email (with current password), profile picture upload/remove (not for OSAS) |
 | `ui/profile/ProfileScreen.kt` | My profile; `Avatar` (picture or initials, address rebuilt from the app's own server address) |
+| `push/Push.kt` | Push: channel, register/unregister this phone's token, show a notification (tap opens the request it names, or Notifications) |
+| `push/ReserveMessagingService.kt` | Firebase service: new tokens, messages while the app is open |
 | `ui/components/Terms.kt` | Terms of Agreement block (server text from form-options, built-in copy as fallback) |
 | `ui/components/RemoteImage.kt` | Loads a server image (QR code) without an image library |
 | `MainActivity.kt` | Chooses the screen from the session state and the back stack; calls `refresh()` in `onResume`; resets the stack and requests data on sign-out |
@@ -167,10 +173,14 @@ To avoid it, run git from Android Studio's terminal, or don't keep this folder o
 | 6 | QR scanner | guards, OSAS | `qr/verify` (no sign-in) | done (tested on a phone) |
 | 7 | Review queue and actions | OSAS staff | `review/*` (incl. office requests, bulk cancel) | done (tested on a phone) |
 | 8 | Reports, Super Admin pages | OSAS, Super Admin | `reports`, `admin/*` | 8a reports done (tested on a phone); 8b users done (tested on a phone); 8c campuses/organizations/venues/activity types done (tested on a phone); 8d notices/holidays/settings/audit log done (tested on a phone). Backups stay on the website |
-| 9 | Calendar, profile | everyone | `calendar/events`, `profile/*` | written, to test on a phone |
-| 10 | Push notifications (FCM) | everyone | needs a Firebase project first | later |
+| 9 | Calendar, profile | everyone | `calendar/events`, `profile/*` | done (tested on a phone) |
+| 10 | Push notifications (FCM) | everyone | `devices/register`, `devices/unregister` (new) | app side written; website side next (needs a `git pull` of the website folder on the lead's PC first) |
 
-## Polish list (after the screens are done)
+## Phase 2 (after the screens): match the website's mobile layout
+
+Make each Android screen look and flow like the website's mobile view (same sections, order, labels,
+colours and badges), screen by screen, using the website on a phone-width browser as the reference.
+Items already known:
 
 - New Request and Reschedule date pickers: grey out holidays and closed dates like the website
   does (today only the 14/30-day lead time and the furthest month are greyed; the server still
