@@ -148,8 +148,11 @@ To avoid it, run git from Android Studio's terminal, or don't keep this folder o
   PDFs go in `documents[<key>]`, keys from `GET form-options`.
 - **Permissions:** `GET requests/show` returns `permissions` (cancel, resubmit, reschedule,
   upload_signed_form, and OSAS actions): use them to show or hide buttons.
-- **No push notifications yet:** read `unread_notifications` / `unread_notices` from `GET me`
-  when the app opens or resumes.
+- **Push notifications:** every in-app notification is also pushed (FCM) to the user's signed-in
+  phones. Badges still come from `unread_notifications` / `unread_notices` in `GET me`, read when
+  the app opens or resumes. Server setup: `migration_2026_12_push.sql`, `FCM_PROJECT_ID` and
+  `FCM_CREDENTIALS` in the hosting `.env`, the service-account key in `storage/` (never committed).
+  Push problems are logged in `storage/logs/php-errors.log` as "PushService".
 
 ## Roles
 
@@ -174,9 +177,9 @@ To avoid it, run git from Android Studio's terminal, or don't keep this folder o
 | 7 | Review queue and actions | OSAS staff | `review/*` (incl. office requests, bulk cancel) | done (tested on a phone) |
 | 8 | Reports, Super Admin pages | OSAS, Super Admin | `reports`, `admin/*` | 8a reports done (tested on a phone); 8b users done (tested on a phone); 8c campuses/organizations/venues/activity types done (tested on a phone); 8d notices/holidays/settings/audit log done (tested on a phone). Backups stay on the website |
 | 9 | Calendar, profile | everyone | `calendar/events`, `profile/*` | done (tested on a phone) |
-| 10 | Push notifications (FCM) | everyone | `devices/register`, `devices/unregister` (new) | app side written; website side next (needs a `git pull` of the website folder on the lead's PC first) |
+| 10 | Push notifications (FCM) | everyone | `devices/register`, `devices/unregister` | done (tested on a phone) |
 
-## Phase 2 (after the screens): match the website's mobile layout
+## Phase 2 (after the screens): match the website's mobile layout  **(next)**
 
 Make each Android screen look and flow like the website's mobile view (same sections, order, labels,
 colours and badges), screen by screen, using the website on a phone-width browser as the reference.
