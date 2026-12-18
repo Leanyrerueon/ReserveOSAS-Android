@@ -7,4 +7,7 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <!-- Window background while the app starts: the website's page colours (theme.css). -->
+    <color name="web_cream">#FFF8F4EA</color>
+    <color name="web_dark_bg">#FF14201B</color>
 </resources>

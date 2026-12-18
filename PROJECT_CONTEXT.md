@@ -179,10 +179,32 @@ To avoid it, run git from Android Studio's terminal, or don't keep this folder o
 | 9 | Calendar, profile | everyone | `calendar/events`, `profile/*` | done (tested on a phone) |
 | 10 | Push notifications (FCM) | everyone | `devices/register`, `devices/unregister` | done (tested on a phone) |
 
-## Phase 2 (after the screens): match the website's mobile layout  **(next)**
+## Phase 2 (after the screens): match the website's mobile layout  **(in progress)**
 
 Make each Android screen look and flow like the website's mobile view (same sections, order, labels,
-colours and badges), screen by screen, using the website on a phone-width browser as the reference.
+colours and badges), screen by screen. Reference: the website's own files (no screenshots), mainly
+`public/assets/css/mobile.css` (phone layout below 768px), `theme.css`, `components.css` and
+`views/layouts/sidebar-header.php` (top bar, drawer, bottom tab bar).
+
+| Step | What | Status |
+| --- | --- | --- |
+| 2a | Shared look: website colours (light and dark), Inter font, website icons, buttons, cards, badges, alerts, page heading | written |
+| 2b | App shell like the website on phones: green top bar, bottom tab bar, slide-out menu; sign-in; home/dashboard | |
+| 2c | My requests list and request details | |
+| 2d | New request, drafts, reschedule (with holidays greyed out in the date pickers) | |
+| 2e | Notifications, notices, calendar, profile | |
+| 2f | OSAS review queue, reports, Super Admin pages | |
+| 2g | `docs/MOBILE_VIEW.md`: a compiled description of every website page's mobile view (layout, sections, labels) and the matching app screen, for future reference | |
+
+How 2a works (keep using it):
+- Colours: `ui/theme/Color.kt` and `Theme.kt` hold the website's palette; website colours with no
+  Material slot (top bar, muted text, borders, danger) are `MaterialTheme.webColors.*`.
+- Font: Inter, one variable font file `app/src/main/res/font/inter_variable.ttf` (Google Fonts, OFL).
+- Icons: `ui/components/AppIcons.kt` holds the website's own SVG icons (`Icon(AppIcons.Bell, …)`).
+- Buttons and cards: screens import `Button`, `OutlinedButton`, `DangerButton` and `Card` from
+  `ui.components` (`WebStyle.kt`), not from `androidx.compose.material3`.
+- Badges: `Tone` / `Badge` in `ui/requests/RequestFormat.kt` use the website's `.badge-*` colours.
+
 Items already known:
 
 - New Request and Reschedule date pickers: grey out holidays and closed dates like the website

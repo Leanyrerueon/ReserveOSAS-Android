@@ -1,6 +1,7 @@
 package com.ucc.reserveosas.ui.requests
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -111,18 +112,19 @@ object RequestFormat {
     }
 }
 
-/** Badge colours; light pills that read well on both themes. */
+/** The website's badge colours (components.css .badge-*): pale tint with a darker text of the same hue. */
 enum class Tone(val background: Color, val text: Color) {
-    Success(Color(0xFFD7EFD9), Color(0xFF1E5B2B)),
-    Pending(Color(0xFFFFE9C2), Color(0xFF6B4A00)),
-    Info(Color(0xFFDCE7F7), Color(0xFF1F4471)),
-    Danger(Color(0xFFFADBD8), Color(0xFF8C1D18)),
+    Success(Color(0xFFD7EAD9), Color(0xFF2F6F52)),   // .badge-approved
+    Pending(Color(0xFFFDF0D5), Color(0xFFA56A1C)),   // .badge-pending
+    Info(Color(0xFFE0ECFF), Color(0xFF1D4ED8)),      // .badge-preapproved
+    Danger(Color(0xFFFBDEDB), Color(0xFFE2604F)),    // .badge-rejected
 }
 
+/** .badge: a pill, 11px semibold, 3px by 10px padding. */
 @Composable
 fun Badge(text: String, tone: Tone, modifier: Modifier = Modifier) {
-    Surface(color = tone.background, contentColor = tone.text, shape = MaterialTheme.shapes.small, modifier = modifier) {
-        Text(text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+    Surface(color = tone.background, contentColor = tone.text, shape = RoundedCornerShape(50), modifier = modifier) {
+        Text(text, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
     }
 }
 

@@ -1,5 +1,7 @@
 package com.ucc.reserveosas.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,8 +10,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -24,11 +27,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.ucc.reserveosas.ui.theme.webColors
 
 /** Password field with a Show/Hide button (text, so no icon library is needed). */
 @Composable
@@ -74,14 +79,29 @@ fun BusyButton(text: String, busy: Boolean, onClick: () -> Unit, modifier: Modif
     }
 }
 
-/** A coloured message box: errors in red, notices in the brand green. */
+/**
+ * The website's alert banners (.app-alert-error / .app-alert-success): a tinted box with a
+ * border in the same colour, 0.6rem corners.
+ */
 @Composable
 fun MessageBox(text: String, isError: Boolean, modifier: Modifier = Modifier, onDismiss: (() -> Unit)? = null) {
-    val bg: Color = if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
-    val fg: Color = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
-    Surface(color = bg, contentColor = fg, shape = MaterialTheme.shapes.medium, modifier = modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp, end = 4.dp)) {
-            Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
+    val web = MaterialTheme.webColors
+    val fg: Color = if (isError) web.danger else web.activeText
+    val bg: Color = if (isError) web.dangerFill else web.activeLight
+    Surface(
+        color = bg,
+        contentColor = fg,
+        shape = WebButtonShape,
+        border = BorderStroke(1.dp, fg),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, end = 4.dp)) {
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+            )
             if (onDismiss != null) {
                 TextButton(onClick = onDismiss) { Text("OK", color = fg) }
             }
@@ -89,16 +109,29 @@ fun MessageBox(text: String, isError: Boolean, modifier: Modifier = Modifier, on
     }
 }
 
-/** Top bar for inner screens: a text Back button and the title. */
+/**
+ * Heading of an inner screen, like the website's page header on phones: a back arrow, then the
+ * title in 22px bold, with an optional muted subtitle under it.
+ */
 @Composable
-fun ScreenHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth().padding(end = 16.dp)) {
-        TextButton(onClick = onBack) { Text("‹ Back") }
-        Text(
-            title,
-            style = MaterialTheme.typography.titleLarge,
-            maxLines = 1,
-            modifier = Modifier.weight(1f).padding(start = 4.dp),
-        )
+fun ScreenHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, subtitle: String? = null) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(AppIcons.Back, contentDescription = "Back", tint = MaterialTheme.colorScheme.onBackground)
+        }
+        Column(Modifier.weight(1f).padding(start = 2.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+            )
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.webColors.muted, maxLines = 2)
+            }
+        }
     }
 }
