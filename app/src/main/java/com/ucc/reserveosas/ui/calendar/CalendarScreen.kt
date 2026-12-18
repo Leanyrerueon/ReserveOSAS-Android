@@ -61,14 +61,28 @@ private fun statusColor(status: String): Color = when (status) {
 @Composable
 fun CalendarScreen(vm: CalendarViewModel, campuses: List<CampusOption>, onBack: () -> Unit, onOpenRequest: ((Int) -> Unit)?) {
     LaunchedEffect(Unit) { vm.open() }
-    val m = vm.month
 
     Column(Modifier.fillMaxSize().systemBarsPadding()) {
         ScreenHeader("Calendar", onBack)
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            CalendarContent(
+                vm, campuses, onOpenRequest,
+                Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 32.dp),
+            )
+        }
+    }
+}
+
+/**
+ * The month grid, legend and day details, without the page around them: the Calendar screen and
+ * the requester Dashboard's "Availability Calendar" (Phase 2b) both show it. Call vm.open() first.
+ */
+@Composable
+fun CalendarContent(vm: CalendarViewModel, campuses: List<CampusOption>, onOpenRequest: ((Int) -> Unit)?, modifier: Modifier = Modifier) {
+    val m = vm.month
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 32.dp),
+                modifier = modifier,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = vm::previousMonth) { Text("‹") }
@@ -97,8 +111,6 @@ fun CalendarScreen(vm: CalendarViewModel, campuses: List<CampusOption>, onBack: 
                 Legend()
                 DayDetails(vm, onOpenRequest)
             }
-        }
-    }
 }
 
 /** Sunday-first month grid, with the days of the months on each side to fill the weeks. */

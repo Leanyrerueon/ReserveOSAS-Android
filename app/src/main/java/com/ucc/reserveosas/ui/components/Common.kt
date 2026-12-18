@@ -20,6 +20,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -110,19 +111,28 @@ fun MessageBox(text: String, isError: Boolean, modifier: Modifier = Modifier, on
 }
 
 /**
- * Heading of an inner screen, like the website's page header on phones: a back arrow, then the
- * title in 22px bold, with an optional muted subtitle under it.
+ * False on pages opened from the menu or the bottom tabs (Phase 2b): like the website's pages they
+ * have no back arrow (the system Back still returns Home). Set by MainActivity.
+ */
+val LocalShowBack = compositionLocalOf { true }
+
+/**
+ * Heading of a screen, like the website's page header on phones: the title in 22px bold, with an
+ * optional muted subtitle under it, and a back arrow on screens opened from another screen.
  */
 @Composable
 fun ScreenHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, subtitle: String? = null) {
+    val showBack = LocalShowBack.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+        modifier = modifier.fillMaxWidth().padding(start = if (showBack) 4.dp else 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
     ) {
-        IconButton(onClick = onBack) {
-            Icon(AppIcons.Back, contentDescription = "Back", tint = MaterialTheme.colorScheme.onBackground)
+        if (showBack) {
+            IconButton(onClick = onBack) {
+                Icon(AppIcons.Back, contentDescription = "Back", tint = MaterialTheme.colorScheme.onBackground)
+            }
         }
-        Column(Modifier.weight(1f).padding(start = 2.dp)) {
+        Column(Modifier.weight(1f).padding(start = if (showBack) 2.dp else 0.dp)) {
             Text(
                 title,
                 style = MaterialTheme.typography.headlineSmall,

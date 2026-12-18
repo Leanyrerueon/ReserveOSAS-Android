@@ -188,8 +188,8 @@ colours and badges), screen by screen. Reference: the website's own files (no sc
 
 | Step | What | Status |
 | --- | --- | --- |
-| 2a | Shared look: website colours (light and dark), Inter font, website icons, buttons, cards, badges, alerts, page heading | written |
-| 2b | App shell like the website on phones: green top bar, bottom tab bar, slide-out menu; sign-in; home/dashboard | |
+| 2a | Shared look: website colours (light and dark), Inter font, website icons, buttons, cards, badges, alerts, page heading | done |
+| 2b | App shell like the website on phones: green top bar, bottom tab bar, slide-out menu (with the Light/Dark switch and Log out); sign-in like the website's login card; Home = the website's Dashboard (new API `GET dashboard`) | written |
 | 2c | My requests list and request details | |
 | 2d | New request, drafts, reschedule (with holidays greyed out in the date pickers) | |
 | 2e | Notifications, notices, calendar, profile | |
@@ -204,6 +204,16 @@ How 2a works (keep using it):
 - Buttons and cards: screens import `Button`, `OutlinedButton`, `DangerButton` and `Card` from
   `ui.components` (`WebStyle.kt`), not from `androidx.compose.material3`.
 - Badges: `Tone` / `Badge` in `ui/requests/RequestFormat.kt` use the website's `.badge-*` colours.
+
+How 2b works:
+- `ui/shell/AppShell.kt` draws the top bar, tab bar and menu around every signed-in screen.
+  The menu items and tabs per role are in `ui/home/HomeMenu.kt` (`AppMenu`), copied from
+  `$workspaceMenu`, `$supportMenu` and `$mobileTabs` in the website's `sidebar-header.php`;
+  app-only pages (drafts, QR scanner, holidays, audit log...) are under "More".
+- Tabs and menu items call `Navigator.openRoot()` (Home + that page). Those pages have no back
+  arrow (`LocalShowBack`), like the website; screens opened from them keep it.
+- Not in the app yet (website menu items): History, User Guide, and the adviser's separate
+  "Activities" list (the app's My Requests already includes requests that name the adviser).
 
 Items already known:
 

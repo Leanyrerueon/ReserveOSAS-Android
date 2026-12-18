@@ -163,6 +163,20 @@ object AppIcons {
         )
     }
 
+    val Lock: ImageVector by lazy {
+        icon("Lock",
+        "M6 11h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z",
+        "M8 11V7a4 4 0 0 1 8 0v4",
+        )
+    }
+
+    val Mail: ImageVector by lazy {
+        icon("Mail",
+        "M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z",
+        "M22 7l-10 6L2 7",
+        )
+    }
+
     private fun icon(name: String, vararg paths: String): ImageVector =
         ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
             .apply {

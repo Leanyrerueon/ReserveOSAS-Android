@@ -37,6 +37,7 @@ val WebDarkDanger = Color(0xFFEF7A6A)
 data class WebColors(
     val topBar: Color,          // the dark green top bar and drawer
     val onTopBar: Color,
+    val onTopBarMuted: Color,   // section labels and secondary text in the drawer (--text-muted)
     val activeGreen: Color,     // filled buttons: same green in light and dark, white text
     val activeText: Color,      // green text and icons (active tab, links)
     val activeLight: Color,     // pale green fills (selected, success)
@@ -45,18 +46,19 @@ data class WebColors(
     val card: Color,
     val danger: Color,
     val dangerFill: Color,      // app-alert-error background: danger at 8%
+    val isDark: Boolean,
 )
 
 val LightWebColors = WebColors(
-    topBar = WebDarkGreen, onTopBar = Color.White, activeGreen = WebActiveGreen, activeText = WebActiveGreen,
+    topBar = WebDarkGreen, onTopBar = Color.White, onTopBarMuted = Color(0xFF9DB3A8), activeGreen = WebActiveGreen, activeText = WebActiveGreen,
     activeLight = WebActiveGreenLight, muted = WebMuted, border = WebBorder, card = WebCard,
-    danger = WebDanger, dangerFill = Color(0x14DC2626),
+    danger = WebDanger, dangerFill = Color(0x14DC2626), isDark = false,
 )
 
 val DarkWebColors = WebColors(
-    topBar = WebDarkTopBar, onTopBar = Color.White, activeGreen = WebActiveGreen, activeText = WebDarkActiveText,
+    topBar = WebDarkTopBar, onTopBar = Color.White, onTopBarMuted = Color(0xFF7D9187), activeGreen = WebActiveGreen, activeText = WebDarkActiveText,
     activeLight = WebDarkActiveLight, muted = WebDarkMuted, border = WebDarkBorder, card = WebDarkCard,
-    danger = WebDarkDanger, dangerFill = Color(0x24EF7A6A),
+    danger = WebDarkDanger, dangerFill = Color(0x24EF7A6A), isDark = true,
 )
 
 val LocalWebColors = staticCompositionLocalOf { LightWebColors }

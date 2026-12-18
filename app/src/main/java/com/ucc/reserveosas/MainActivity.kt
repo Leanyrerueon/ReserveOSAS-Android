@@ -14,12 +14,14 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -38,6 +40,11 @@ import com.ucc.reserveosas.reschedule.RescheduleViewModel
 import com.ucc.reserveosas.admin.CatalogViewModel
 import com.ucc.reserveosas.admin.SystemAdminViewModel
 import com.ucc.reserveosas.calendar.CalendarViewModel
+import com.ucc.reserveosas.dashboard.DashboardViewModel
+import com.ucc.reserveosas.ui.components.LocalShowBack
+import com.ucc.reserveosas.ui.home.AppMenu
+import com.ucc.reserveosas.ui.shell.AppShell
+import com.ucc.reserveosas.ui.theme.ThemePrefs
 import com.ucc.reserveosas.profile.ProfileViewModel
 import com.ucc.reserveosas.push.Push
 import com.ucc.reserveosas.admin.UsersViewModel
@@ -87,17 +94,20 @@ class MainActivity : ComponentActivity() {
     private val system: SystemAdminViewModel by viewModels()
     private val calendar: CalendarViewModel by viewModels()
     private val profile: ProfileViewModel by viewModels()
+    private val dashboard: DashboardViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Push.createChannel(this)
         readDeepLink(intent)
+        ThemePrefs.load(this)
         setContent {
-            ReserveOSASTheme {
+            // The menu's Light/Dark switch; until it is used, the phone's setting.
+            ReserveOSASTheme(darkTheme = ThemePrefs.darkMode ?: isSystemInDarkTheme()) {
                 ReserveApp(
                     session, nav, requests, newRequest, reschedule, notifications, qr, review, reports, users, catalog, system,
-                    calendar, profile,
+                    calendar, profile, dashboard,
                     deepLink = deepLink.value,
                     onDeepLinkHandled = { deepLink.value = null },
                 )
@@ -148,10 +158,12 @@ fun ReserveApp(
     system: SystemAdminViewModel,
     calendar: CalendarViewModel,
     profile: ProfileViewModel,
+    dashboard: DashboardViewModel,
     deepLink: Pair<String?, String?>? = null,
     onDeepLinkHandled: () -> Unit = {},
 ) {
     val state by session.state.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var guestScanner by rememberSaveable { mutableStateOf(false) }
 
     // Signed out: forget the previous user's screens and data.
@@ -170,6 +182,7 @@ fun ReserveApp(
             system.reset()
             calendar.reset()
             profile.reset()
+            dashboard.reset()
         }
     }
 
@@ -246,31 +259,42 @@ fun ReserveApp(
                 NotificationPermissionOnce()
                 val role = s.user.role
                 val isOsas = role == "osas_staff" || role == "osas_admin"
-                // OSAS: the reason lists for the review actions, and the queue counts on Home.
+                // OSAS: the reason lists for the review actions, and the queue counts.
                 LaunchedEffect(isOsas, nav.current) {
                     if (isOsas) {
                         review.loadOptions()
                         if (nav.current == Destination.Home) review.refreshCounts()
                     }
                 }
+                // Faculty advisers pick a campus on the Home calendar: the campuses come with the form options.
+                LaunchedEffect(role) { if (role == "faculty_adviser") newRequest.loadOptions() }
+
+                // Phase 2b: the website's phone layout around every page (top bar, tabs, menu).
+                AppShell(
+                    user = s.user,
+                    active = AppMenu.activePage(nav.stack),
+                    darkMode = ThemePrefs.darkMode ?: isSystemInDarkTheme(),
+                    signingOut = session.busy,
+                    onOpenPage = nav::openRoot,
+                    onOpenProfile = { nav.open(Destination.Profile) },
+                    onDarkMode = { ThemePrefs.set(context, it) },
+                    onSignOut = session::signOut,
+                ) {
+                CompositionLocalProvider(
+                    // Pages from the menu or tabs have no back arrow, like the website's pages.
+                    LocalShowBack provides !(nav.stack.size <= 2 && AppMenu.isRootPage(role, nav.current)),
+                ) {
                 when (val dest = nav.current) {
                     Destination.Home -> HomeScreen(
                         user = s.user,
                         offline = s.offline,
-                        busy = session.busy,
                         message = session.homeMessage,
                         onDismissMessage = session::clearHomeMessage,
                         onRetry = { session.refresh(force = true) },
-                        onChangePassword = session::openChangePassword,
-                        onSignOut = session::signOut,
+                        vm = dashboard,
+                        calendar = calendar,
+                        calendarCampuses = if (role == "faculty_adviser") newRequest.options?.campuses.orEmpty() else emptyList(),
                         onOpen = nav::open,
-                        extraBadges = review.counts?.let { c ->
-                            mapOf(
-                                "Review queue" to (c.review ?: 0),
-                                "For signing" to (c.signing ?: 0),
-                                "Reschedule requests" to (c.reschedules ?: 0),
-                            )
-                        } ?: emptyMap(),
                     )
 
                     Destination.Requests -> RequestListScreen(
@@ -443,6 +467,8 @@ fun ReserveApp(
                         onOpen = { nav.open(Destination.NewRequest(it)) },
                         onNew = { nav.replace(Destination.NewRequest(null)) },
                     )
+                }
+                }
                 }
             }
         }

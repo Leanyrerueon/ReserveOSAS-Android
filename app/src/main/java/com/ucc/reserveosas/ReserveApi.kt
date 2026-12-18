@@ -3,6 +3,7 @@ package com.ucc.reserveosas
 import com.google.gson.Gson
 import com.google.gson.JsonParseException
 import com.ucc.reserveosas.model.ApiResult
+import com.ucc.reserveosas.model.Dashboard
 import com.ucc.reserveosas.model.ActionResult
 import com.ucc.reserveosas.model.CancelResult
 import com.ucc.reserveosas.model.ChangePasswordBody
@@ -87,6 +88,8 @@ import java.util.concurrent.TimeUnit
 interface ReserveApi {
     @POST("auth/login") suspend fun login(@Body body: LoginBody): Response<ApiResult<LoginData>>
     @POST("auth/logout") suspend fun logout(): Response<ApiResult<SignedOut>>
+    /** The website's Dashboard numbers (Phase 2b). [recentCampus]: Super Admin list filter. */
+    @GET("dashboard") suspend fun dashboard(@Query("recent_campus") recentCampus: Int? = null): Response<ApiResult<Dashboard>>
     @POST("auth/change-password") suspend fun changePassword(@Body body: ChangePasswordBody): Response<ApiResult<TokenData>>
     @GET("me") suspend fun me(): Response<ApiResult<User>>
 

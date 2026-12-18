@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardColors
@@ -120,4 +122,34 @@ fun Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         content = content,
     )
+}
+
+/**
+ * One line of a card on the website's phone layout (tables turned into cards, mobile.css): the
+ * column name on the left in small muted capitals, the value on the right.
+ */
+@androidx.compose.runtime.Composable
+fun CardField(label: String, modifier: Modifier = Modifier, showDivider: Boolean = true, value: @androidx.compose.runtime.Composable () -> Unit) {
+    val web = MaterialTheme.webColors
+    androidx.compose.foundation.layout.Column(modifier.fillMaxWidth()) {
+        androidx.compose.foundation.layout.Row(
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
+        ) {
+            androidx.compose.material3.Text(
+                label.uppercase(),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                letterSpacing = androidx.compose.ui.unit.TextUnit(0.24f, androidx.compose.ui.unit.TextUnitType.Sp),
+                color = web.muted,
+                modifier = Modifier.fillMaxWidth(0.38f).padding(top = 2.dp),
+            )
+            androidx.compose.foundation.layout.Box(Modifier.weight(1f), contentAlignment = androidx.compose.ui.Alignment.TopEnd) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.material3.LocalTextStyle provides MaterialTheme.typography.bodyMedium.copy(textAlign = androidx.compose.ui.text.style.TextAlign.End),
+                ) { value() }
+            }
+        }
+        if (showDivider) androidx.compose.material3.HorizontalDivider(color = web.border)
+    }
 }

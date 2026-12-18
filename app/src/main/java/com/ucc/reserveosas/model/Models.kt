@@ -786,3 +786,40 @@ data class DeviceBody(val token: String, val platform: String = "android", val d
 data class DeviceTokenBody(val token: String)
 
 data class DeviceResult(val registered: Boolean?, val removed: Boolean?)
+
+// ---- Dashboard (Phase 2b): GET dashboard, the website's Dashboard page ----
+
+data class Dashboard(
+    val side: String,                       // "requester" or "osas"
+    val stats: DashboardStats,
+    val campuses: List<DashboardCampus>?,   // Super Admin only
+    val recent_campus: Int?,
+    val recent: List<DashboardRecent>?,
+    val recent_reschedules: List<DashboardReschedule>?,
+)
+
+data class DashboardStats(
+    // Requesters
+    val upcoming: Int?,
+    // Both (requesters: their own; OSAS: awaiting review / signature)
+    val pending: Int?,
+    val signing: Int?,
+    // OSAS
+    val approved_this_month: Int?,
+    val pending_reschedules: Int?,
+    val users: Int?,
+)
+
+data class DashboardCampus(val id: Int, val name: String?)
+
+data class DashboardRecent(
+    val id: Int,
+    val title: String?,
+    val organization: String?,
+    val campus: String?,
+    val activity_date: String?,
+    val status: String,
+    val status_label: String?,
+)
+
+data class DashboardReschedule(val id: Int, val request_id: Int, val title: String?, val new_date: String?, val reason: String?)
