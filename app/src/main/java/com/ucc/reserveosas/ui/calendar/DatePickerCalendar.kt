@@ -61,7 +61,7 @@ import java.util.Locale
  */
 
 /** .day-dot colours: approved green, rescheduled amber, pre-approved (tentative) light blue. */
-private fun dotColor(status: String, tentative: Boolean?, green: Color): Color = when {
+internal fun dotColor(status: String, tentative: Boolean?, green: Color): Color = when {
     tentative == true || status == "pre_approved" -> Color(0xFF38BDF8)
     status == "rescheduled" -> Color(0xFFB45309)
     else -> green
@@ -183,18 +183,7 @@ fun AvailabilityCalendar(
             }
         }
         // .calendar-holiday-legend: only the kinds shown this month.
-        val kinds = m?.holidays?.entries?.filter { YearMonth.from(LocalDate.parse(it.key)) == month }?.map { it.value.type ?: "regular" }?.toSet().orEmpty()
-        if (kinds.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 8.dp)) {
-                listOf("regular" to "Regular holiday", "special" to "Special holiday", "closed" to "OSAS closed").filter { it.first in kinds }.forEach { (t, label) ->
-                    val look = holidayLook(t)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(look.bg).border(1.dp, look.border, RoundedCornerShape(3.dp)))
-                        Text(label, fontSize = 12.sp, color = web.muted)
-                    }
-                }
-            }
-        }
+        HolidayLegend(m?.holidays?.entries?.filter { YearMonth.from(LocalDate.parse(it.key)) == month }?.map { it.value.type ?: "regular" }?.toSet().orEmpty())
         (info ?: error)?.let {
             Text(it, fontSize = 12.5.sp, color = if (info != null) MaterialTheme.colorScheme.onSurface else web.danger, modifier = Modifier.padding(top = 8.dp))
         }
@@ -203,7 +192,7 @@ fun AvailabilityCalendar(
 
 /** .calendar-day: number (with a dot for today), holiday tag, booking dots; selected = green outline. */
 @Composable
-private fun DayCell(
+internal fun DayCell(
     day: LocalDate,
     holiday: CalendarHoliday?,
     dots: List<Color>,
@@ -268,6 +257,29 @@ private fun DayCell(
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.align(Alignment.End).graphicsLayer { alpha = if (greyed) 0.55f else 1f }) {
                 dots.forEach { Box(Modifier.size(6.dp).clip(CircleShape).background(it)) }
             }
+        }
+    }
+}
+
+/** .calendar-holiday-legend: the holiday kinds in view (nothing when there are none). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun HolidayLegend(kinds: Set<String>, note: Boolean = false) {
+    if (kinds.isEmpty()) return
+    val web = MaterialTheme.webColors
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
+        listOf(
+            "regular" to "Regular holiday", "special" to "Special non-working day",
+            "closed" to "OSAS closed", "regional" to "Regional (not observed in Manila)",
+        ).filter { it.first in kinds }.forEach { (t, label) ->
+            val look = holidayLook(t)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(look.bg).border(1.dp, look.border, RoundedCornerShape(3.dp)))
+                Text(label, fontSize = 12.sp, color = web.muted)
+            }
+        }
+        if (note && ("regular" in kinds || "closed" in kinds)) {
+            Text("Regular holidays and OSAS closed dates can't be picked.", fontSize = 12.sp, color = web.muted)
         }
     }
 }

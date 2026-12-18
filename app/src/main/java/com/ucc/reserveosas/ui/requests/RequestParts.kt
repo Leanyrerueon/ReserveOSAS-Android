@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -207,10 +208,20 @@ private fun InfoLine(label: String, value: String?) {
 
 /** .req-tabs: underlined page tabs ("Open requests 3" / "All requests"). */
 @Composable
-fun PageTabs(tabs: List<Pair<String, Int?>>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun PageTabs(
+    tabs: List<Pair<String, Int?>>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    /** Lets the tabs scroll sideways when they don't fit (three tabs on a narrow phone). */
+    scrollable: Boolean = false,
+) {
     val web = MaterialTheme.webColors
     Column(modifier.fillMaxWidth()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            modifier = if (scrollable) Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier,
+        ) {
             tabs.forEachIndexed { i, (label, count) ->
                 val active = i == selected
                 // Only as wide as its label: the underline below fills the tab, not the row.

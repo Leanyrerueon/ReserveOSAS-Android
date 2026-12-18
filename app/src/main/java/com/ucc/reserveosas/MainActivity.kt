@@ -57,8 +57,6 @@ import com.ucc.reserveosas.ui.auth.SignInScreen
 import com.ucc.reserveosas.ui.home.HomeScreen
 import com.ucc.reserveosas.ui.newrequest.DraftsScreen
 import com.ucc.reserveosas.ui.newrequest.NewRequestScreen
-import com.ucc.reserveosas.ui.notifications.NoticesScreen
-import com.ucc.reserveosas.ui.notifications.NotificationBinScreen
 import com.ucc.reserveosas.ui.notifications.NotificationsScreen
 import com.ucc.reserveosas.ui.qr.QrScannerScreen
 import com.ucc.reserveosas.ui.requests.RequestDetailScreen
@@ -425,10 +423,13 @@ fun ReserveApp(
                         },
                     )
 
-                    Destination.Notifications -> NotificationsScreen(
+                    Destination.QrScanner -> QrScannerScreen(vm = qr, onBack = { nav.back() })
+
+                    // Phase 2e: one page with three tabs, like the website; each destination opens its tab.
+                    Destination.Notifications, Destination.Notices, Destination.NotificationBin -> NotificationsScreen(
                         vm = notifications,
+                        startTab = when (dest) { Destination.Notices -> 1; Destination.NotificationBin -> 2; else -> 0 },
                         onBack = { nav.back() },
-                        onOpenBin = { nav.open(Destination.NotificationBin) },
                         onOpenRequest = { ref ->
                             requests.openDetailByRef(
                                 ref,
@@ -437,12 +438,6 @@ fun ReserveApp(
                             )
                         },
                     )
-
-                    Destination.QrScanner -> QrScannerScreen(vm = qr, onBack = { nav.back() })
-
-                    Destination.NotificationBin -> NotificationBinScreen(vm = notifications, onBack = { nav.back() })
-
-                    Destination.Notices -> NoticesScreen(vm = notifications, onBack = { nav.back() })
 
                     Destination.Reschedules -> ReschedulesScreen(
                         vm = reschedule,
