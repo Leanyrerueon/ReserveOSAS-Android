@@ -189,8 +189,8 @@ colours and badges), screen by screen. Reference: the website's own files (no sc
 | Step | What | Status |
 | --- | --- | --- |
 | 2a | Shared look: website colours (light and dark), Inter font, website icons, buttons, cards, badges, alerts, page heading | done |
-| 2b | App shell like the website on phones: green top bar, bottom tab bar, slide-out menu (with the Light/Dark switch and Log out); sign-in like the website's login card; Home = the website's Dashboard (new API `GET dashboard`) | written |
-| 2c | My requests list and request details | |
+| 2b | App shell like the website on phones: green top bar, bottom tab bar, slide-out menu (with the Light/Dark switch and Log out); sign-in like the website's login card; Home = the website's Dashboard (new API `GET dashboard`) | done |
+| 2c | Requests list like the website: requesters get My Requests with "Open requests" (drafts, pending, active, reschedule) and "All requests" tabs; advisers and OSAS the Activities list (stat tiles, search, status/date/campus filters, date-leaf rows). Request details like the website's page: hero, Details card, Attachments checklist, request form and signed form, Timeline, QR verification. New API `GET requests/open`; `GET requests` gained `group`, `campus` and `stats`; `requests/show` more Details fields and `requirements` | written |
 | 2d | New request, drafts, reschedule (with holidays greyed out in the date pickers) | |
 | 2e | Notifications, notices, calendar, profile | |
 | 2f | OSAS review queue, reports, Super Admin pages | |

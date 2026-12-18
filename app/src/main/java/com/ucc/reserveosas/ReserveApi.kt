@@ -99,7 +99,13 @@ interface ReserveApi {
         @Query("q") q: String?,
         @Query("page") page: Int,
         @Query("per_page") perPage: Int,
+        // Phase 2c: the website's stat tiles (group), dates and the Super Admin's campus filter.
+        @Query("group") group: String? = null,
+        @Query("date_from") dateFrom: String? = null,
+        @Query("date_to") dateTo: String? = null,
+        @Query("campus") campus: Int? = null,
     ): Response<ApiResult<RequestPage>>
+    @GET("requests/open") suspend fun openRequests(): Response<ApiResult<com.ucc.reserveosas.model.OpenRequests>>
     @GET("requests/show") suspend fun request(@Query("id") id: Int): Response<ApiResult<RequestDetail>>
     @GET("requests/show") suspend fun requestByRef(@Query("ref") ref: String): Response<ApiResult<RequestDetail>>
     @POST("requests/endorse") suspend fun endorse(@Body body: EndorseBody): Response<ApiResult<EndorseResult>>

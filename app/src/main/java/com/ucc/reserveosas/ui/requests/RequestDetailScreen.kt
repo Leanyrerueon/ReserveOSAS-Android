@@ -4,7 +4,29 @@ package com.ucc.reserveosas.ui.requests
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
+import com.ucc.reserveosas.nav.Destination
+import com.ucc.reserveosas.ui.components.AppIcons
+import com.ucc.reserveosas.ui.theme.webColors
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,12 +100,19 @@ fun RequestDetailScreen(
     onResubmit: (Int) -> Unit,
     /** OSAS only (screen 7): the reason lists for the review actions; null for everyone else. */
     reviewOptions: ReviewOptions? = null,
+    /** Opens another page (the hero's "Review in Manage Requests", "Manage in My Requests"). */
+    onOpenPage: ((Destination) -> Unit)? = null,
 ) {
     LaunchedEffect(id) { vm.openDetail(id) }
     val d = vm.detail?.takeIf { it.id == id }
 
     Column(Modifier.fillMaxSize().systemBarsPadding()) {
-        ScreenHeader("Request details", onBack)
+        // The website's page header: the activity's title, "Reference … · Type" under it.
+        ScreenHeader(
+            d?.title ?: "Request details",
+            onBack,
+            subtitle = d?.let { listOfNotNull("Reference ${it.reference_code ?: ""}", it.type).joinToString(" · ") },
+        )
         PullToRefreshBox(
             isRefreshing = vm.detailRefreshing,
             onRefresh = vm::reloadDetail,
@@ -98,7 +127,7 @@ fun RequestDetailScreen(
                     modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 ) {
                     when {
-                        d != null -> DetailContent(vm, d, isOwner = d.submitted_by_email.equals(userEmail, ignoreCase = true), terms, onReschedule, onResubmit, reviewOptions)
+                        d != null -> DetailContent(vm, d, isOwner = d.submitted_by_email.equals(userEmail, ignoreCase = true), terms, onReschedule, onResubmit, reviewOptions, onOpenPage)
                         vm.detailError != null -> Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -126,27 +155,56 @@ private fun DetailContent(
     onReschedule: (Int) -> Unit,
     onResubmit: (Int) -> Unit,
     reviewOptions: ReviewOptions?,
+    onOpenPage: ((Destination) -> Unit)?,
 ) {
     val context = LocalContext.current
-    val uri = LocalUriHandler.current
     val p = d.permissions
+    val web = MaterialTheme.webColors
+    val isOsas = reviewOptions != null || p?.pre_approve == true || p?.revoke == true || p?.office_cancel == true
 
-    // Title block
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                d.reference_code ?: "",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            StatusBadge(d.status, d.status_label)
-        }
-        Text(d.title ?: "(no title)", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            d.type?.let { Badge(it, Tone.Info) }
-            if (d.is_off_campus == true) Badge("Off-campus", Tone.Pending)
-            if (d.has_pending_reschedule == true) Badge("Reschedule pending", Tone.Pending)
+    // .act-hero: date leaf, status, when and where, and the main buttons for this user.
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, web.border),
+        color = web.card,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            Modifier
+                .background(Brush.horizontalGradient(0f to web.activeGreen.copy(alpha = 0.09f), 0.6f to Color.Transparent))
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                DateBlock(d.activity_date, large = true)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StatusBadge(d.status, d.status_label)
+                    Text(RequestFormat.longDateRange(d.activity_date, d.end_date), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(RequestFormat.timeRange(d.start_time, d.end_time), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = web.muted)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(AppIcons.Pin, null, tint = web.activeText, modifier = Modifier.size(16.dp))
+                        Text(
+                            listOfNotNull(d.venue, d.campus_name).joinToString(" · "),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    if (d.has_pending_reschedule == true) Badge("Reschedule pending", Tone.Pending)
+                }
+            }
+            // The website's hero buttons.
+            if (onOpenPage != null && isOsas && d.status == "submitted") {
+                Button(onClick = { onOpenPage(Destination.ReviewQueue("review")) }, modifier = Modifier.fillMaxWidth()) { Text("Review in Manage Requests") }
+            }
+            if (onOpenPage != null && isOsas && d.status == "pre_approved") {
+                Button(onClick = { onOpenPage(Destination.ReviewQueue("signing")) }, modifier = Modifier.fillMaxWidth()) { Text("Open in Awaiting signatures") }
+            }
+            if (p?.reschedule == true) {
+                OutlinedButton(onClick = { onReschedule(d.id) }, modifier = Modifier.fillMaxWidth()) { Text("Request a reschedule") }
+            }
+            if (onOpenPage != null && isOwner && !isOsas) {
+                OutlinedButton(onClick = { onOpenPage(Destination.Requests) }, modifier = Modifier.fillMaxWidth()) { Text("Manage in My Requests") }
+            }
         }
     }
 
@@ -163,128 +221,210 @@ private fun DetailContent(
     if (p?.resubmit == true) {
         Section("Declined") {
             Text(
-                "OSAS declined this request. See the reason in History below, fix what's needed, and send it again. " +
+                "OSAS declined this request. See the reason in the Timeline below, fix what's needed, and send it again. " +
                     "It keeps its reference code, and the PDFs already attached still count.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Button(onClick = { onResubmit(d.id) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Edit and resubmit") }
         }
     }
-    if (p?.reschedule == true) {
-        OutlinedButton(onClick = { onReschedule(d.id) }, modifier = Modifier.fillMaxWidth()) { Text("Request a new schedule") }
-    }
 
-    Section("Schedule") {
-        Field("Date", RequestFormat.dateRange(d.activity_date, d.end_date))
-        Field("Time", RequestFormat.timeRange(d.start_time, d.end_time))
-        Field("Venue", d.venue)
-        Field("Campus", d.campus_name)
-        Field("Expected participants", d.expected_participants?.toString())
-    }
-
-    Section("Organizer") {
-        Field("Organization", d.organization)
-        Field("Adviser", d.adviser_name ?: d.adviser_account?.full_name)
-        if (d.adviser_account != null) {
-            val e = d.endorsement
-            Field(
-                "Endorsement",
-                if (e == null) "Not yet endorsed"
-                else "Endorsed by ${e.by ?: "the adviser"} on ${RequestFormat.timestamp(e.at)}" +
-                    (e.comments?.takeIf { it.isNotBlank() }?.let { ": “$it”" } ?: ""),
-            )
+    // .act-card "Details": the website's fields, in its order; optional ones only when they apply.
+    Section("Details") {
+        val details = buildList {
+            add("Activity type" to (d.type ?: "—"))
+            add("Organization / class" to (d.organization?.takeIf { it.isNotBlank() } ?: "—"))
+            add("Campus" to (d.campus_name ?: "—"))
+            add("Venue" to ((d.venue ?: "") + if (d.is_off_campus == true) " (off-campus)" else ""))
+            add("Expected participants" to "%,d".format(d.expected_participants ?: 0))
+            add("Source of funds" to (d.source_of_funds?.takeIf { it.isNotBlank() } ?: "—"))
+            add("Submitted on" to RequestFormat.timestamp(d.submission_date ?: d.created_at))
+            add("Last reviewed" to (d.review_date?.let { RequestFormat.timestamp(it) } ?: "Not yet reviewed"))
+            d.adviser_name?.takeIf { it.isNotBlank() }?.let { add("Adviser" to it) }
+            if (d.office_created == true) add("Filed by" to "OSAS (${d.submitted_by_name ?: "staff"}); lead-time rule not applied")
+            d.pre_approved_at?.let { add("Pre-approved" to RequestFormat.timestamp(it) + (d.pre_approved_by_name?.let { n -> " by $n" } ?: "")) }
+            if (d.status == "pre_approved") d.signature_due_date?.let { add("Signed form upload due" to RequestFormat.longDate(it)) }
+            d.signed_at?.let { add("Signed form accepted" to RequestFormat.timestamp(it) + (d.signed_by_name?.let { n -> " by $n" } ?: "")) }
+            d.cancel_category?.let { add("Cancelled because" to it) }
         }
-        Field("Submitted by", listOfNotNull(d.submitted_by_name, d.submitted_by_email).joinToString(" · "))
-        Field("Submitted on", RequestFormat.timestamp(d.submission_date))
-        Field("Source of funds", d.source_of_funds)
-    }
-
-    if (!d.description.isNullOrBlank()) {
-        Section("Description") { Text(d.description, style = MaterialTheme.typography.bodyMedium) }
-    }
-
-    d.qr?.let { qr ->
-        Section("QR code") {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                // Same reason as for documents: use the app's own address, not one built from APP_URL.
-                if (qr.image_url != null && !qr.code.isNullOrBlank()) {
-                    RemoteImage(Api.WEB_URL + "assets/qrcodes/${qr.code}.png", "QR code for ${d.reference_code}", 200.dp)
-                }
-                Spacer(Modifier.height(8.dp))
-                Badge(if (qr.active) "Active" else "Not active", if (qr.active) Tone.Success else Tone.Danger)
-                qr.expiration_date?.let {
-                    Text("Valid until ${RequestFormat.date(it)}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
-                }
-                Text(
-                    "Guards scan this code at the venue to check that the activity is authorized.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
+        // .act-dl: two columns.
+        details.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.padding(bottom = 14.dp)) {
+                pair.forEach { (label, value) -> DetailItem(label, value, Modifier.weight(1f)) }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
+        // .act-submitter-row
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(34.dp).clip(CircleShape).background(web.activeGreen)) {
+                Icon(AppIcons.User, null, tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+            Column {
+                Text(d.submitted_by_name ?: "Unknown", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                d.submitted_by_email?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = web.muted) }
+            }
+        }
+        // The adviser account named on the request and its (optional) endorsement.
+        if (d.adviser_account != null) {
+            val e = d.endorsement
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, web.border),
+                color = Color.Transparent,
+                modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+            ) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Adviser: ${d.adviser_account.full_name ?: d.adviser_name ?: ""}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        if (e != null) Badge("Endorsed", Tone.Success) else Badge("Not yet endorsed", Tone.Pending)
+                    }
+                    if (e != null) {
+                        SmallText("by ${e.by ?: "the adviser"} · ${RequestFormat.timestamp(e.at)}")
+                        e.comments?.takeIf { it.isNotBlank() }?.let { Text("“$it”", style = MaterialTheme.typography.bodyMedium) }
+                    }
+                }
+            }
+        }
+        if (!d.description.isNullOrBlank()) {
+            Text(
+                "DESCRIPTION",
+                fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, color = web.muted,
+                modifier = Modifier.padding(top = 20.dp, bottom = 6.dp),
+            )
+            Text(d.description, style = MaterialTheme.typography.bodyMedium)
+        }
     }
 
+    // .act-card "Attachments n/m": the checklist of required items, then any other files.
     val docs = d.documents.orEmpty()
+    val requirements = d.requirements.orEmpty()
+    val latestByType = docs.filter { it.type != "signed_form" }.groupBy { it.type }.mapValues { (_, list) -> list.maxBy { it.id } }
+    val attached = requirements.count { latestByType[it.key] != null }
+    val verifiedCount = requirements.count { latestByType[it.key]?.verified == true }
     // OSAS checks each item while the request is under review: only the latest file of an item can be ticked.
-    val checkable: Set<Int> = if (p?.review_documents == true) {
-        docs.filter { it.type != "signed_form" }.groupBy { it.type }.values.map { list -> list.maxBy { it.id }.id }.toSet()
-    } else emptySet()
-    Section("Documents (${docs.size})") {
-        if (docs.isEmpty()) Text("No documents attached.", style = MaterialTheme.typography.bodyMedium)
+    val checkable: Set<Int> = if (p?.review_documents == true) latestByType.values.map { it.id }.toSet() else emptySet()
+    Section(
+        if (requirements.isNotEmpty()) "Attachments $attached/${requirements.size}" else "Attachments",
+        badge = if (requirements.isNotEmpty() && isOsas) {
+            { Badge("$verifiedCount verified", if (verifiedCount == requirements.size) Tone.Success else Tone.Pending) }
+        } else null,
+    ) {
         if (checkable.isNotEmpty()) {
-            val done = docs.count { it.id in checkable && it.verified }
-            SmallText("Open each PDF and tick it when it is valid ($done of ${checkable.size} verified). Pre-approval needs every item verified.")
+            SmallText("Open each PDF and tick it when it is valid. Pre-approval needs every item verified.")
         }
-        docs.forEachIndexed { i, doc ->
-            if (i > 0) HorizontalDivider(Modifier.padding(vertical = 6.dp))
+        SubTitle("Required attachments")
+        val shown = mutableSetOf<Int>()
+        requirements.forEach { req ->
+            val list = docs.filter { it.type == req.key }.sortedByDescending { it.id }
+            if (list.isEmpty()) {
+                MissingDocRow(req.label ?: req.key)
+            } else {
+                list.forEachIndexed { i, doc ->
+                    shown += doc.id
+                    DocumentRow(
+                        doc,
+                        title = req.label ?: doc.label,
+                        replaced = i > 0,
+                        downloading = vm.downloadingId == doc.id,
+                        verifying = vm.actionBusy == "verify:${doc.id}",
+                        onVerify = if (doc.id in checkable) { checked -> vm.verifyDocument(doc.id, checked) } else null,
+                        verifyEnabled = vm.actionBusy == null,
+                    ) { vm.downloadDocument(doc) { file -> DocumentFiles.open(context, file)?.let(vm::showActionError) } }
+                }
+            }
+        }
+        // Files that aren't part of the checklist (e.g. older untyped uploads).
+        docs.filter { it.type != "signed_form" && it.id !in shown }.forEach { doc ->
             DocumentRow(
-                doc,
+                doc, title = doc.label, replaced = false,
                 downloading = vm.downloadingId == doc.id,
                 verifying = vm.actionBusy == "verify:${doc.id}",
                 onVerify = if (doc.id in checkable) { checked -> vm.verifyDocument(doc.id, checked) } else null,
                 verifyEnabled = vm.actionBusy == null,
-            ) {
-                vm.downloadDocument(doc) { file -> DocumentFiles.open(context, file)?.let(vm::showActionError) }
+            ) { vm.downloadDocument(doc) { file -> DocumentFiles.open(context, file)?.let(vm::showActionError) } }
+        }
+
+        // The generated request form.
+        SubTitle("Request form")
+        FileRow(
+            ext = "PDF",
+            title = "Request form",
+            subtitle = "Generated from this request, ready to print",
+            busy = vm.actionBusy == "form",
+            action = "Download",
+            enabled = vm.actionBusy == null,
+        ) { vm.downloadRequestForm { file -> DocumentFiles.open(context, file)?.let(vm::showActionError) } }
+
+        // The signed request form: scans of the wet-signed form, newest first.
+        val scans = docs.filter { it.type == "signed_form" }.sortedByDescending { it.id }
+        if (scans.isNotEmpty() || d.status == "pre_approved" || d.signed_at != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 14.dp, bottom = 8.dp)) {
+                Text("Signed request form", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                when {
+                    d.signed_at != null -> Badge("Accepted", Tone.Success)
+                    scans.firstOrNull()?.let { !it.returned } == true -> Badge("Waiting for OSAS", Tone.Pending)
+                    else -> Badge("Not uploaded", Tone.Pending)
+                }
+            }
+            if (scans.isEmpty()) SmallText("No signed form has been uploaded yet.")
+            scans.forEachIndexed { i, doc ->
+                DocumentRow(
+                    doc,
+                    title = doc.label ?: "Signed request form",
+                    replaced = i > 0 && !doc.verified,
+                    downloading = vm.downloadingId == doc.id,
+                    statusBadge = when {
+                        doc.verified || (i == 0 && d.signed_at != null) -> "Accepted" to Tone.Success
+                        doc.returned -> "Returned" to Tone.Danger
+                        i == 0 -> "Waiting for OSAS" to Tone.Pending
+                        else -> "Replaced" to Tone.Danger
+                    },
+                ) { vm.downloadDocument(doc) { file -> DocumentFiles.open(context, file)?.let(vm::showActionError) } }
             }
         }
     }
 
-    val reschedules = d.reschedules.orEmpty()
-    if (reschedules.isNotEmpty()) {
-        Section("Reschedule requests") {
-            reschedules.forEachIndexed { i, r ->
-                if (i > 0) HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "${RequestFormat.dateRange(r.new_date, r.new_end_date)} · ${RequestFormat.timeRange(r.new_start_time, r.new_end_time)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Badge((r.status ?: "pending").replaceFirstChar { it.uppercase() }, RequestFormat.rescheduleTone(r.status))
-                }
-                SmallText(listOfNotNull(r.reason, r.reason_details?.takeIf { it.isNotBlank() }).joinToString(": "))
-                if (!r.decision_reason.isNullOrBlank() || !r.decision_details.isNullOrBlank()) {
-                    SmallText("OSAS: " + listOfNotNull(r.decision_reason, r.decision_details?.takeIf { it.isNotBlank() }).joinToString(": "))
-                }
-                SmallText("Requested ${RequestFormat.timestamp(r.submission_date)}")
-                if (isOwner && r.status == "pending" && r.reschedule_id != null) {
-                    WithdrawButton(busy = vm.actionBusy == "withdraw") { vm.withdrawReschedule(r.reschedule_id) }
-                }
+    // .act-card "Timeline": the submission, every reviewer action and the reschedule requests, oldest first.
+    Section("Timeline") {
+        val entries = buildList {
+            add(TimelineEntry(d.submission_date ?: d.created_at, Tone.Info, "Request submitted", "by ${d.submitted_by_name ?: "Unknown"}", null))
+            d.history.orEmpty().forEach { h ->
+                add(TimelineEntry(h.at, RequestFormat.historyTone(h.action), RequestFormat.historyLabel(h.action),
+                    "by ${h.by ?: "Reviewer"}" + (h.by_role?.let { " ($it)" } ?: ""), h.comments?.takeIf { it.isNotBlank() }))
             }
-        }
+            d.reschedules.orEmpty().forEach { r ->
+                add(TimelineEntry(
+                    r.submission_date,
+                    when (r.status) { "approved" -> Tone.Success; "rejected" -> Tone.Danger; else -> Tone.Info },
+                    "Reschedule " + when (r.status) { "pending" -> "requested"; "approved" -> "approved"; else -> "declined" },
+                    "to ${RequestFormat.date(r.new_date)}, ${RequestFormat.timeRange(r.new_start_time, r.new_end_time)}",
+                    listOfNotNull(r.reason, r.reason_details?.takeIf { it.isNotBlank() }).joinToString(" — ").ifBlank { null },
+                    withdrawId = if (isOwner && r.status == "pending") r.reschedule_id else null,
+                ))
+            }
+        }.sortedBy { it.at ?: "" }
+        entries.forEachIndexed { i, e -> TimelineItem(e, last = i == entries.lastIndex, vm) }
     }
 
-    val history = d.history.orEmpty()
-    if (history.isNotEmpty()) {
-        Section("History") {
-            history.forEachIndexed { i, h ->
-                if (i > 0) HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                Badge(RequestFormat.historyLabel(h.action), RequestFormat.historyTone(h.action))
-                SmallText(listOfNotNull(h.by, h.by_role).joinToString(" · ") + " · " + RequestFormat.timestamp(h.at))
-                h.comments?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+    // .act-card "QR verification"
+    d.qr?.let { qr ->
+        Section("QR verification") {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Badge(if (qr.active) "Active" else "Inactive", if (qr.active) Tone.Success else Tone.Danger)
+                qr.expiration_date?.let { SmallText("Valid until ${RequestFormat.date(it)}") }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                // Same reason as for documents: use the app's own address, not one built from APP_URL.
+                if (qr.image_url != null && !qr.code.isNullOrBlank()) {
+                    RemoteImage(Api.WEB_URL + "assets/qrcodes/${qr.code}.png", "QR code for ${d.reference_code}", 200.dp)
+                }
+                Text(
+                    "Guards scan this code at the venue to check that the activity is authorized.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = web.muted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
         }
     }
@@ -294,6 +434,75 @@ private fun DetailContent(
     // OSAS review actions (screen 7).
     if (p != null && (p.pre_approve || p.decline || p.accept_scan || p.return_scan || p.revoke || p.office_cancel)) {
         OsasActions(vm, d, reviewOptions)
+    }
+}
+
+private data class TimelineEntry(
+    val at: String?,
+    val tone: Tone,
+    val title: String,
+    val text: String,
+    val note: String?,
+    val withdrawId: Int? = null,
+)
+
+/** .act-timeline li: a coloured dot on a line, the title, who, an optional note box, and when. */
+@Composable
+private fun TimelineItem(e: TimelineEntry, last: Boolean, vm: RequestsViewModel) {
+    val web = MaterialTheme.webColors
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        Box(Modifier.width(22.dp).fillMaxHeight()) {
+            if (!last) Box(Modifier.align(Alignment.TopCenter).padding(top = 22.dp).width(2.dp).fillMaxHeight().background(web.border))
+            Box(Modifier.padding(top = 4.dp).align(Alignment.TopCenter).size(12.dp).clip(CircleShape).background(e.tone.text))
+        }
+        Column(Modifier.weight(1f).padding(start = 10.dp, bottom = 18.dp)) {
+            Text(e.title, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+            Text(e.text, fontSize = 13.5.sp, color = web.muted)
+            e.note?.let {
+                Text(
+                    it,
+                    fontSize = 13.5.sp,
+                    modifier = Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.background).padding(horizontal = 10.dp, vertical = 8.dp),
+                )
+            }
+            Text(RequestFormat.timestamp(e.at), fontSize = 12.sp, color = web.muted, modifier = Modifier.padding(top = 4.dp))
+            e.withdrawId?.let { id -> WithdrawButton(busy = vm.actionBusy == "withdraw") { vm.withdrawReschedule(id) } }
+        }
+    }
+}
+
+/** .act-dl dt/dd */
+@Composable
+private fun DetailItem(label: String, value: String, modifier: Modifier) {
+    Column(modifier) {
+        Text(label.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.36.sp, color = MaterialTheme.webColors.muted, modifier = Modifier.padding(bottom = 2.dp))
+        Text(value, fontSize = 14.5.sp, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+/** .act-files-title */
+@Composable
+private fun SubTitle(text: String) {
+    Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 10.dp, bottom = 8.dp))
+}
+
+/** .act-doc--missing: a required item with no file yet (dashed look, muted). */
+@Composable
+private fun MissingDocRow(label: String) {
+    val web = MaterialTheme.webColors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
+            .dashedBorder(web.border, 12.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Text("—", color = web.muted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(44.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = web.muted)
+            Text("Not attached", style = MaterialTheme.typography.bodySmall, color = web.muted)
+        }
     }
 }
 
@@ -529,37 +738,63 @@ private fun EndorseCard(vm: RequestsViewModel) {
     }
 }
 
+/** .act-docs li: file type box, the item's name and file, its badges, and View (and the OSAS tick). */
 @Composable
 private fun DocumentRow(
     doc: RequestDocument,
+    title: String?,
+    replaced: Boolean,
     downloading: Boolean,
     verifying: Boolean = false,
     /** OSAS while reviewing: tick the file as valid (null = not checkable). */
     onVerify: ((Boolean) -> Unit)? = null,
     verifyEnabled: Boolean = true,
+    /** Overrides the usual Valid / Returned badge (the signed form's own states). */
+    statusBadge: Pair<String, Tone>? = null,
     onOpen: () -> Unit,
 ) {
+    val web = MaterialTheme.webColors
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clickable(enabled = !downloading, onClick = onOpen).padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 10.dp)
+            .alpha(if (replaced) 0.6f else 1f)
+            .clip(RoundedCornerShape(12.dp))
+            .border(1.dp, web.border, RoundedCornerShape(12.dp))
+            .clickable(enabled = !downloading, onClick = onOpen)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(web.activeLight),
+        ) {
+            Text(
+                doc.file_name?.substringAfterLast('.', "pdf")?.uppercase()?.take(4) ?: "PDF",
+                color = web.activeText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            )
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(doc.label ?: doc.type ?: "Document", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(title ?: doc.label ?: doc.type ?: "Document", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             SmallText(listOfNotNull(doc.file_name, RequestFormat.fileSize(doc.size_kb).ifEmpty { null }).joinToString(" · "))
-            when {
-                doc.returned -> Badge("Returned" + (doc.return_reason?.let { ": $it" } ?: ""), Tone.Danger)
-                doc.verified -> Badge("Verified", Tone.Success)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                when {
+                    statusBadge != null -> Badge(statusBadge.first, statusBadge.second)
+                    replaced -> Badge("Replaced", Tone.Danger)
+                    doc.returned -> Badge("Returned" + (doc.return_reason?.let { ": $it" } ?: ""), Tone.Danger)
+                    doc.verified -> Badge("Valid", Tone.Success)
+                }
             }
         }
-        Spacer(Modifier.width(8.dp))
         if (downloading) {
             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         } else {
-            Text("Open", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+            Text("View", color = web.activeText, style = MaterialTheme.typography.labelLarge)
         }
         if (onVerify != null) {
             if (verifying) {
-                CircularProgressIndicator(Modifier.padding(start = 12.dp).size(20.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             } else {
                 Checkbox(checked = doc.verified, onCheckedChange = onVerify, enabled = verifyEnabled)
             }
@@ -567,17 +802,55 @@ private fun DocumentRow(
     }
 }
 
+/** A generated file (the request form): same look as a document row, with its action. */
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+private fun FileRow(ext: String, title: String, subtitle: String, busy: Boolean, action: String, enabled: Boolean, onClick: () -> Unit) {
+    val web = MaterialTheme.webColors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .border(1.dp, web.border, RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(web.activeLight)) {
+            Text(ext, color = web.activeText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            SmallText(subtitle)
+        }
+        if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        else Text(action, color = web.activeText, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/** .act-card: white card, 16px corners, 20px padding, a 16px bold title (and an optional badge beside it). */
+@Composable
+private fun Section(title: String, badge: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.webColors.card,
+        border = BorderStroke(1.dp, MaterialTheme.webColors.border),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 4.dp))
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 10.dp)) {
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                badge?.invoke()
+            }
             content()
         }
     }
+}
+
+/** A dashed rounded outline (.act-doc--missing). */
+private fun Modifier.dashedBorder(color: Color, radius: Dp): Modifier = drawBehind {
+    val stroke = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
+    drawRoundRect(color = color, style = stroke, cornerRadius = CornerRadius(radius.toPx()))
 }
 
 /** One "label: value" line; nothing when the value is empty. */

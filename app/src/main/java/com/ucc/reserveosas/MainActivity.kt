@@ -299,10 +299,14 @@ fun ReserveApp(
 
                     Destination.Requests -> RequestListScreen(
                         vm = requests,
-                        title = if (role == "osas_staff" || role == "osas_admin") "All requests" else "My requests",
-                        showRequester = role != "student_rep" && role != "organizer" && role != "institutional",
+                        newRequest = newRequest,
+                        role = role,
+                        campuses = if (role == "osas_admin") review.options?.campuses.orEmpty() else emptyList(),
                         onBack = { nav.back() },
-                        onOpen = { nav.open(Destination.RequestDetail(it.id)) },
+                        onOpen = { nav.open(Destination.RequestDetail(it)) },
+                        onOpenDraft = { nav.open(Destination.NewRequest(it)) },
+                        onNewRequest = { nav.open(Destination.NewRequest(null)) },
+                        onReschedule = { nav.open(Destination.Reschedules) },
                     )
 
                     is Destination.RequestDetail -> RequestDetailScreen(
@@ -314,6 +318,7 @@ fun ReserveApp(
                         onReschedule = { nav.open(Destination.RescheduleForm(it)) },
                         onResubmit = { nav.open(Destination.Resubmit(it)) },
                         reviewOptions = if (isOsas) review.options else null,
+                        onOpenPage = nav::openRoot,
                     )
 
                     Destination.OfficeRequest -> NewRequestScreen(

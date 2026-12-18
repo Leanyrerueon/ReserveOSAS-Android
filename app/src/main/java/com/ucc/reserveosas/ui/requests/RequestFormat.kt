@@ -44,6 +44,23 @@ object RequestFormat {
         return runCatching { LocalDate.parse(value.take(10)).format(dateOut) }.getOrDefault(value)
     }
 
+    /** "Friday, December 18, 2026" (and " – Sunday, December 20, 2026" for several days): the details hero. */
+    fun longDateRange(start: String?, end: String?): String {
+        val s = longDate(start)
+        return if (end.isNullOrBlank() || end.take(10) == start?.take(10)) s else "$s – ${longDate(end)}"
+    }
+
+    fun longDate(value: String?): String {
+        if (value.isNullOrBlank()) return ""
+        return runCatching { LocalDate.parse(value.take(10)).format(DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy", Locale.US)) }.getOrDefault(value)
+    }
+
+    /** "Dec 18": for "Signed form due Dec 18" and similar. */
+    fun shortDate(value: String?): String {
+        if (value.isNullOrBlank()) return ""
+        return runCatching { LocalDate.parse(value.take(10)).format(DateTimeFormatter.ofPattern("MMM d", Locale.US)) }.getOrDefault(value)
+    }
+
     fun dateRange(start: String?, end: String?): String =
         if (end.isNullOrBlank() || end == start) date(start) else "${date(start)} – ${date(end)}"
 
