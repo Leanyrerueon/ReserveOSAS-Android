@@ -57,7 +57,7 @@ fun <T> DropdownField(
             readOnly = true,
             enabled = enabled,
             singleLine = true,
-            label = { Text(label) },
+            label = if (label.isNotBlank()) ({ Text(label) }) else null,   // Blank: the screen shows its own label.
             placeholder = placeholder?.let { { Text(it) } },
             trailingIcon = { Text("▾") },
             supportingText = supportingText?.let { { Text(it) } },
@@ -97,7 +97,7 @@ fun DateField(
             readOnly = true,
             enabled = enabled,
             singleLine = true,
-            label = { Text(label) },
+            label = if (label.isNotBlank()) ({ Text(label) }) else null,   // Blank: the screen shows its own label.
             placeholder = { Text("Choose a date") },
             trailingIcon = {
                 if (clearable && value.isNotEmpty()) TextButton(onClick = { onChange("") }) { Text("Clear") } else Text("📅")
@@ -158,14 +158,15 @@ fun TimeField(label: String, value: String, onChange: (String) -> Unit, modifier
         onChange(String.format(Locale.US, "%02d:%02d", h, min))
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = MaterialTheme.typography.labelLarge)
+        if (label.isNotBlank()) Text(label, style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DropdownField("Hour", h12.toString(), (1..12).toList(), { it.toString() }, { emit(it, minute, pm) },
                 modifier = Modifier.weight(1f), enabled = enabled)
             DropdownField("Min", String.format(Locale.US, "%02d", minute), listOf(0, 15, 30, 45),
                 { String.format(Locale.US, "%02d", it) }, { emit(h12, it, pm) },
                 modifier = Modifier.weight(1f), enabled = enabled)
-            DropdownField("", if (pm) "PM" else "AM", listOf("AM", "PM"), { it }, { emit(h12, minute, it == "PM") },
+            // Labelled like Hour and Min: a labelled field sits a little lower, so all three line up.
+            DropdownField("AM/PM", if (pm) "PM" else "AM", listOf("AM", "PM"), { it }, { emit(h12, minute, it == "PM") },
                 modifier = Modifier.weight(1f), enabled = enabled)
         }
     }

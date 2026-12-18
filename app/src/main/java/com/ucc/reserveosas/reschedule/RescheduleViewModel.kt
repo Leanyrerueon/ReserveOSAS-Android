@@ -104,13 +104,17 @@ class RescheduleViewModel : ViewModel() {
         endTime = a?.end_time?.take(5) ?: "10:00"
     }
 
-    fun submit(onDone: (requestId: Int) -> Unit) {
-        val id = requestId ?: return
-        if (submitting) return
+    /** Phase 2d: checks the form before the website's "Review Your Reschedule" dialog opens. */
+    fun checkForReview(): Boolean {
+        formError = problem()
+        return formError == null
+    }
+
+    private fun problem(): String? {
         val a = activity
         val start = runCatching { LocalTime.parse(startTime) }.getOrNull()
         val end = runCatching { LocalTime.parse(endTime) }.getOrNull()
-        formError = when {
+        return when {
             a == null -> "This activity can't be rescheduled right now."
             newDate.isBlank() -> "Please pick a valid new date."
             a.is_multi_day && newEndDate.isBlank() -> "Please pick a valid new end date for this multi-day activity."
@@ -121,6 +125,13 @@ class RescheduleViewModel : ViewModel() {
             reason == otherReason && details.isBlank() -> "Please describe the reason when choosing \"Others\"."
             else -> null
         }
+    }
+
+    fun submit(onDone: (requestId: Int) -> Unit) {
+        val id = requestId ?: return
+        if (submitting) return
+        val a = activity
+        formError = problem()
         if (formError != null || a == null) return
         submitting = true
         viewModelScope.launch {

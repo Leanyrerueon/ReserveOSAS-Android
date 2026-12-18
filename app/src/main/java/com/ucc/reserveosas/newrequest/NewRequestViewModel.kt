@@ -314,6 +314,19 @@ class NewRequestViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Phase 2d: checks the form before the website's "Review your request" dialog opens.
+     * Returns true when it's complete; otherwise shows the first problem.
+     */
+    fun checkForReview(): Boolean {
+        val problem = check()
+        error = problem
+        return problem == null
+    }
+
+    /** Off-campus-only slots get the website's "Off-campus" tag. */
+    fun isOffCampusDocument(key: String): Boolean = options?.required_documents?.on_campus.orEmpty().none { it.key == key }
+
     /** Files the request (or resubmits the declined one); [onDone] gets its id and a message to show. */
     fun submit(onDone: (requestId: Int, message: String) -> Unit) {
         if (busy) return

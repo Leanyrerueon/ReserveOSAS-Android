@@ -35,12 +35,24 @@ import androidx.compose.ui.unit.dp
 import com.ucc.reserveosas.model.Schedule
 import com.ucc.reserveosas.reschedule.RescheduleViewModel
 import com.ucc.reserveosas.ui.components.BusyButton
-import com.ucc.reserveosas.ui.components.DateField
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
+import com.ucc.reserveosas.ui.calendar.AvailabilityCalendar
+import com.ucc.reserveosas.ui.calendar.AvailabilityLegend
+import com.ucc.reserveosas.ui.calendar.CalendarDateField
+import com.ucc.reserveosas.ui.components.CardField
+import com.ucc.reserveosas.ui.components.FormHint
+import com.ucc.reserveosas.ui.components.FormPanel
+import com.ucc.reserveosas.ui.components.LabeledField
+import com.ucc.reserveosas.ui.components.TimeRangeSummary
+import com.ucc.reserveosas.ui.requests.RequestFormat
+import com.ucc.reserveosas.ui.theme.webColors
 import com.ucc.reserveosas.ui.components.DropdownField
 import com.ucc.reserveosas.ui.components.MessageBox
 import com.ucc.reserveosas.ui.components.ScreenHeader
 import com.ucc.reserveosas.ui.components.TimeField
-import com.ucc.reserveosas.ui.requests.RequestFormat
 import java.time.LocalDate
 
 private fun schedule(date: String?, endDate: String?, start: String?, end: String?): String =
@@ -131,9 +143,10 @@ fun RescheduleFormScreen(vm: RescheduleViewModel, requestId: Int, onBack: () -> 
     LaunchedEffect(requestId) { vm.openForm(requestId) }
     val a = vm.activity
     val enabled = !vm.submitting
+    var reviewing by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-        ScreenHeader("Reschedule", onBack)
+        ScreenHeader("Request a Reschedule", onBack, subtitle = "Move an approved activity to a new date. OSAS reviews the new schedule.")
         when {
             a == null && (vm.loading || vm.overview == null) -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (vm.listError != null) Text(vm.listError!!, textAlign = TextAlign.Center, modifier = Modifier.padding(32.dp))
@@ -149,67 +162,125 @@ fun RescheduleFormScreen(vm: RescheduleViewModel, requestId: Int, onBack: () -> 
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
             ) {
+                // Phase 2d: the website's "Request a Reschedule" form (My Requests): the calendar, then the details.
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
                 ) {
-                    Section(a.title ?: "Activity") {
-                        Small("${a.reference_code ?: ""} · ${a.venue ?: ""}")
-                        Text("Current schedule: ${schedule(a.activity_date, a.end_date, a.start_time, a.end_time)}", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Section("New schedule") {
-                        val today = LocalDate.now()
-                        val latest = today.plusMonths(12)
-                        DateField(
-                            label = if (a.is_multi_day) "New start date" else "New date",
-                            value = vm.newDate, onChange = { vm.newDate = it },
-                            earliest = today, latest = latest, enabled = enabled,
-                            supportingText = "OSAS checks holidays, closed dates and venue bookings.",
-                            modifier = Modifier.fillMaxWidth(),
+                    val today = LocalDate.now()
+                    val latest = today.plusMonths(12)
+                    FormPanel("Pick a New Date") {
+                        AvailabilityLegend(Modifier.padding(bottom = 8.dp))
+                        AvailabilityCalendar(
+                            selected = vm.newDate,
+                            earliest = today.plusDays(1),
+                            latest = latest,
+                            campusId = null,
+                            enabled = enabled,
+                            onPick = { day ->
+                                vm.newDate = day.toString()
+                                if (vm.newEndDate.isNotBlank() && vm.newEndDate < vm.newDate) vm.newEndDate = ""
+                            },
                         )
-                        if (a.is_multi_day) {
-                            DateField(
-                                label = "New end date",
-                                value = vm.newEndDate, onChange = { vm.newEndDate = it },
-                                earliest = runCatching { LocalDate.parse(vm.newDate) }.getOrNull() ?: today,
-                                latest = latest, enabled = enabled,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                        FormHint("Tap any open date to use it as the new schedule.", Modifier.padding(top = 12.dp))
+                    }
+                    FormPanel("Reschedule Details") {
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            LabeledField("Which activity?") {
+                                Text(
+                                    "${a.reference_code ?: ""} — ${a.title ?: ""}",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            // .resched-current
+                            Column(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.background)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                            ) {
+                                Text("CURRENT SCHEDULE", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, color = MaterialTheme.webColors.muted)
+                                Text(schedule(a.activity_date, a.end_date, a.start_time, a.end_time), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                a.venue?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.webColors.muted) }
+                            }
+                            // The picked date, like New Request's date chip.
+                            LabeledField("New Date") {
+                                Text(
+                                    if (vm.newDate.isBlank()) "Pick the new date on the calendar above." else RequestFormat.longDate(vm.newDate),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (vm.newDate.isBlank()) FontWeight.Normal else FontWeight.SemiBold,
+                                    color = if (vm.newDate.isBlank()) MaterialTheme.webColors.muted else MaterialTheme.webColors.activeText,
+                                )
+                            }
+                            if (a.is_multi_day) {
+                                LabeledField("New End Date", hint = "This is a multi-day activity: pick its new last day.") {
+                                    CalendarDateField(
+                                        label = "New end date",
+                                        value = vm.newEndDate, onChange = { vm.newEndDate = it },
+                                        earliest = runCatching { LocalDate.parse(vm.newDate) }.getOrNull() ?: today.plusDays(1),
+                                        latest = latest, campusId = null,
+                                        enabled = enabled && vm.newDate.isNotBlank(),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                            LabeledField("New Start") { TimeField("", vm.startTime, { vm.startTime = it }, enabled = enabled, modifier = Modifier.fillMaxWidth()) }
+                            LabeledField("New End") { TimeField("", vm.endTime, { vm.endTime = it }, enabled = enabled, modifier = Modifier.fillMaxWidth()) }
+                            TimeRangeSummary(vm.startTime, vm.endTime)
+                            LabeledField("Reason") {
+                                DropdownField(
+                                    label = "",
+                                    selectedText = if (vm.reason == vm.otherReason) "Others (please specify)" else vm.reason,
+                                    items = vm.reasons,
+                                    itemText = { if (it == vm.otherReason) "Others (please specify)" else it },
+                                    onSelect = { vm.reason = it },
+                                    placeholder = "Select a reason",
+                                    enabled = enabled,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            LabeledField(if (vm.reason == vm.otherReason) "Details" else "Details (optional)") {
+                                OutlinedTextField(
+                                    value = vm.details,
+                                    onValueChange = { vm.details = it.take(vm.detailsMax) },
+                                    placeholder = { Text("e.g. Speaker is unavailable on the original date") },
+                                    enabled = enabled,
+                                    minLines = 3,
+                                    supportingText = { Text("${vm.details.length}/${vm.detailsMax}") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            FormHint("The activity keeps its current schedule until OSAS approves the new one. Each activity can be rescheduled once.")
                         }
-                        TimeField("Start time", vm.startTime, { vm.startTime = it }, enabled = enabled, modifier = Modifier.fillMaxWidth())
-                        TimeField("End time", vm.endTime, { vm.endTime = it }, enabled = enabled, modifier = Modifier.fillMaxWidth())
-                    }
-                    Section("Reason") {
-                        DropdownField(
-                            label = "Reason",
-                            selectedText = vm.reason,
-                            items = vm.reasons,
-                            itemText = { it },
-                            onSelect = { vm.reason = it },
-                            placeholder = "Choose a reason",
-                            enabled = enabled,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = vm.details,
-                            onValueChange = { vm.details = it.take(vm.detailsMax) },
-                            label = { Text(if (vm.reason == vm.otherReason) "Describe the reason" else "Details (optional)") },
-                            enabled = enabled,
-                            minLines = 3,
-                            supportingText = { Text("${vm.details.length}/${vm.detailsMax}") },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
                     }
                     vm.formError?.let { MessageBox(it, isError = true, onDismiss = vm::clearMessages) }
                     BusyButton(
-                        text = if (vm.submitting) "Sending…" else "Send reschedule request",
+                        text = if (vm.submitting) "Sending…" else "Submit Reschedule",
                         busy = vm.submitting,
-                        onClick = { vm.submit(onDone) },
+                        onClick = { if (vm.checkForReview()) reviewing = true },
                     )
-                    Small("The activity keeps its current schedule until OSAS approves the new one.")
                 }
             }
         }
+    }
+
+    val ra = vm.activity
+    if (reviewing && ra != null) {
+        // The website's "Review Your Reschedule" dialog.
+        val rows = buildList {
+            add("Activity" to (ra.title ?: ""))
+            add("Current schedule" to schedule(ra.activity_date, ra.end_date, ra.start_time, ra.end_time))
+            add("New schedule" to schedule(vm.newDate, vm.newEndDate.ifBlank { null }, vm.startTime, vm.endTime))
+            add("Reason" to vm.reason)
+            if (vm.details.isNotBlank()) add("Details" to vm.details.trim())
+        }
+        AlertDialog(
+            onDismissRequest = { reviewing = false },
+            title = { Text("Review Your Reschedule") },
+            text = { Column { rows.forEachIndexed { i, (k, v) -> CardField(k, showDivider = i < rows.lastIndex) { Text(v) } } } },
+            confirmButton = { TextButton(onClick = { reviewing = false; vm.submit(onDone) }) { Text("Confirm & Submit") } },
+            dismissButton = { TextButton(onClick = { reviewing = false }) { Text("Go Back & Edit") } },
+        )
     }
 }
 

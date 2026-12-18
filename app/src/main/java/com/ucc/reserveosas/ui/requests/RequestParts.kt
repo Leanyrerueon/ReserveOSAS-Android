@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
@@ -127,7 +128,7 @@ fun StatTiles(stats: RequestStats?, group: String?, hasFilters: Boolean, onGroup
     val web = MaterialTheme.webColors
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         tiles.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
                 row.forEach { (key, value, label) ->
                     val selected = group == key
                     val valueColor = when (key) {
@@ -139,7 +140,7 @@ fun StatTiles(stats: RequestStats?, group: String?, hasFilters: Boolean, onGroup
                         color = if (selected) web.activeLight else web.card,
                         shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) web.activeGreen else web.border),
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { onGroup(key) },
+                        modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).clickable { onGroup(key) },
                     ) {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(value.toString(), fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = valueColor)

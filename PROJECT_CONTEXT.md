@@ -190,8 +190,8 @@ colours and badges), screen by screen. Reference: the website's own files (no sc
 | --- | --- | --- |
 | 2a | Shared look: website colours (light and dark), Inter font, website icons, buttons, cards, badges, alerts, page heading | done |
 | 2b | App shell like the website on phones: green top bar, bottom tab bar, slide-out menu (with the Light/Dark switch and Log out); sign-in like the website's login card; Home = the website's Dashboard (new API `GET dashboard`) | done |
-| 2c | Requests list like the website: requesters get My Requests with "Open requests" (drafts, pending, active, reschedule) and "All requests" tabs; advisers and OSAS the Activities list (stat tiles, search, status/date/campus filters, date-leaf rows). Request details like the website's page: hero, Details card, Attachments checklist, request form and signed form, Timeline, QR verification. New API `GET requests/open`; `GET requests` gained `group`, `campus` and `stats`; `requests/show` more Details fields and `requirements` | written |
-| 2d | New request, drafts, reschedule (with holidays greyed out in the date pickers) | |
+| 2c | Requests list like the website: requesters get My Requests with "Open requests" (drafts, pending, active, reschedule) and "All requests" tabs; advisers and OSAS the Activities list (stat tiles, search, status/date/campus filters, date-leaf rows). Request details like the website's page: hero, Details card, Attachments checklist, request form and signed form, Timeline, QR verification. New API `GET requests/open`; `GET requests` gained `group`, `campus` and `stats`; `requests/show` more Details fields and `requirements` | done |
+| 2d | New Request in the website's phone order (calendar date picker, attachments, details, off-campus card, "Review your request" dialog); Reschedule form the same way ("Pick a New Date", "Reschedule Details", review dialog). Date pickers show bookings and holidays and block regular holidays and closed dates (`ui/calendar/DatePickerCalendar.kt`, data from `calendar/CalendarSource.kt`) | written |
 | 2e | Notifications, notices, calendar, profile | |
 | 2f | OSAS review queue, reports, Super Admin pages | |
 | 2g | `docs/MOBILE_VIEW.md`: a compiled description of every website page's mobile view (layout, sections, labels) and the matching app screen, for future reference | |
@@ -215,12 +215,13 @@ How 2b works:
 - Not in the app yet (website menu items): History, User Guide, and the adviser's separate
   "Activities" list (the app's My Requests already includes requests that name the adviser).
 
-Items already known:
-
-- New Request and Reschedule date pickers: grey out holidays and closed dates like the website
-  does (today only the 14/30-day lead time and the furthest month are greyed; the server still
-  refuses a holiday with a message). Data: `GET calendar/events`, already read by `CalendarViewModel`
-  (holidays by date with `blocking`); the picker needs every month in its range, so load them once per form.
+How 2d works:
+- `AvailabilityCalendar` is the website's calendar picker (calendar.js "dots" mode with
+  blockHolidays): dots for bookings, tinted holidays, closed days hatched and not pickable, days
+  outside the lead time and the furthest month greyed. `CalendarDateField` opens it in a dialog
+  (end dates, reschedule end dates). Months are kept 5 minutes in `CalendarSource`.
+- Form pieces shared by the forms: `ui/components/FormPanel.kt` (`FormPanel`, `LabeledField`,
+  `FormHint`, `TimeRangeSummary`).
 
 ## Team workflow
 

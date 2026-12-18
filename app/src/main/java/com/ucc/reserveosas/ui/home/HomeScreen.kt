@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -158,8 +160,9 @@ private fun PageHeader(title: String, subtitle: String?, location: String?) {
 private fun StatGrid(tiles: List<StatTile>, onOpen: (Destination) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         tiles.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { StatCard(it, Modifier.weight(1f), onOpen) }
+            // Both cards as tall as the taller one (a label may wrap to two lines).
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
+                row.forEach { StatCard(it, Modifier.weight(1f).fillMaxHeight(), onOpen) }
             }
         }
     }
