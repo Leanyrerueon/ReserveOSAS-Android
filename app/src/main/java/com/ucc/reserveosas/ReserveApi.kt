@@ -28,6 +28,9 @@ import com.ucc.reserveosas.model.HolidayList
 import com.ucc.reserveosas.model.SettingList
 import com.ucc.reserveosas.model.OrganizationList
 import com.ucc.reserveosas.model.VenueList
+import com.ucc.reserveosas.model.DeviceBody
+import com.ucc.reserveosas.model.DeviceResult
+import com.ucc.reserveosas.model.DeviceTokenBody
 import com.ucc.reserveosas.model.LoginData
 import com.ucc.reserveosas.model.ProfileEmailBody
 import com.ucc.reserveosas.model.ProfileNameBody
@@ -219,6 +222,10 @@ interface ReserveApi {
     @POST("profile/email") suspend fun updateEmail(@Body body: ProfileEmailBody): Response<ApiResult<User>>
     @Multipart @POST("profile/photo") suspend fun uploadPhoto(@Part photo: MultipartBody.Part): Response<ApiResult<User>>
     @POST("profile/photo/remove") suspend fun removePhoto(): Response<ApiResult<User>>
+
+    // Push notifications (screen 10). The server pushes only to phones whose sign-in is still valid.
+    @POST("devices/register") suspend fun registerDevice(@Body body: DeviceBody): Response<ApiResult<DeviceResult>>
+    @POST("devices/unregister") suspend fun unregisterDevice(@Body body: DeviceTokenBody): Response<ApiResult<DeviceResult>>
 
     /** QR check (screen 6). Works without sign-in; every scan is logged by the server. */
     @GET("qr/verify") suspend fun verifyQr(@Query("code") code: String): Response<ApiResult<QrResult>>

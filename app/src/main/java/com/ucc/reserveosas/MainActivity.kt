@@ -1,6 +1,14 @@
 package com.ucc.reserveosas
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -31,6 +39,7 @@ import com.ucc.reserveosas.admin.CatalogViewModel
 import com.ucc.reserveosas.admin.SystemAdminViewModel
 import com.ucc.reserveosas.calendar.CalendarViewModel
 import com.ucc.reserveosas.profile.ProfileViewModel
+import com.ucc.reserveosas.push.Push
 import com.ucc.reserveosas.admin.UsersViewModel
 import com.ucc.reserveosas.reports.ReportsViewModel
 import com.ucc.reserveosas.review.ReviewViewModel
@@ -82,16 +91,42 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        Push.createChannel(this)
+        readDeepLink(intent)
         setContent {
             ReserveOSASTheme {
-                ReserveApp(session, nav, requests, newRequest, reschedule, notifications, qr, review, reports, users, catalog, system, calendar, profile)
+                ReserveApp(
+                    session, nav, requests, newRequest, reschedule, notifications, qr, review, reports, users, catalog, system,
+                    calendar, profile,
+                    deepLink = deepLink.value,
+                    onDeepLinkHandled = { deepLink.value = null },
+                )
             }
+        }
+    }
+
+    /** A tapped push notification: (open, ref) from its extras, handled once signed in. */
+    private val deepLink = androidx.compose.runtime.mutableStateOf<Pair<String?, String?>?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readDeepLink(intent)
+    }
+
+    private fun readDeepLink(intent: Intent?) {
+        val open = intent?.getStringExtra(Push.EXTRA_OPEN)
+        val ref = intent?.getStringExtra(Push.EXTRA_REF)
+        if (open != null || ref != null) {
+            deepLink.value = open to ref
+            intent?.removeExtra(Push.EXTRA_OPEN)   // Not again after rotation.
+            intent?.removeExtra(Push.EXTRA_REF)
         }
     }
 
     override fun onResume() {
         super.onResume()
-        // No push notifications yet: refresh the user and unread counts whenever the app returns.
+        // Refresh the user and unread counts whenever the app returns (push may be off or declined).
         session.refresh()
     }
 }
@@ -113,6 +148,8 @@ fun ReserveApp(
     system: SystemAdminViewModel,
     calendar: CalendarViewModel,
     profile: ProfileViewModel,
+    deepLink: Pair<String?, String?>? = null,
+    onDeepLinkHandled: () -> Unit = {},
 ) {
     val state by session.state.collectAsState()
     var guestScanner by rememberSaveable { mutableStateOf(false) }
@@ -190,6 +227,23 @@ fun ReserveApp(
                 )
             } else {
                 BackHandler(enabled = nav.stack.size > 1) { nav.back() }
+
+                // A tapped push notification: its request if it names one, otherwise Notifications.
+                LaunchedEffect(deepLink) {
+                    val link = deepLink ?: return@LaunchedEffect
+                    onDeepLinkHandled()
+                    val ref = link.second
+                    if (ref != null) {
+                        requests.openDetailByRef(
+                            ref,
+                            onFound = { nav.open(Destination.RequestDetail(it)) },
+                            onError = { nav.open(Destination.Notifications) },
+                        )
+                    } else {
+                        nav.open(Destination.Notifications)
+                    }
+                }
+                NotificationPermissionOnce()
                 val role = s.user.role
                 val isOsas = role == "osas_staff" || role == "osas_admin"
                 // OSAS: the reason lists for the review actions, and the queue counts on Home.
@@ -391,6 +445,26 @@ fun ReserveApp(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * Android 13+: asks once (per install) for permission to show push notifications, after sign-in and
+ * only when push is set up in this build. Declining is fine: the in-app list and badges still work.
+ */
+@Composable
+private fun NotificationPermissionOnce() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        if (!Push.isAvailable(context)) return@LaunchedEffect
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        val prefs = context.getSharedPreferences("push", Context.MODE_PRIVATE)
+        if (!granted && !prefs.getBoolean("asked", false)) {
+            prefs.edit().putBoolean("asked", true).apply()
+            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 }

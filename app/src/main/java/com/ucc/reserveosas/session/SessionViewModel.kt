@@ -14,6 +14,7 @@ import com.ucc.reserveosas.apiCall
 import com.ucc.reserveosas.model.ChangePasswordBody
 import com.ucc.reserveosas.model.LoginBody
 import com.ucc.reserveosas.model.User
+import com.ucc.reserveosas.push.Push
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -90,6 +91,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                 lastRefresh = SystemClock.elapsedRealtime()
                 store.saveUser(r.data)
                 show(r.data)
+                registerPush()
             }
             is Outcome.Fail -> when {
                 r.sessionEnded -> endSession(r.message)
@@ -153,6 +155,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                         lastRefresh = SystemClock.elapsedRealtime()
                         show(user)
                         refresh(force = true)   // Picks up the unread counts (only GET me has them).
+                        registerPush()
                     }
                     is Outcome.Fail -> signInError = r.message
                 }
@@ -205,6 +208,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                         homeMessage = "Password changed. You were signed out on your other devices."
                         show(updated)
                         refresh(force = true)
+                        registerPush()   // The new sign-in token: the server ties the phone to it.
                     }
                     is Outcome.Fail -> {
                         if (r.sessionEnded) endSession(r.message) else passwordError = r.message
@@ -213,6 +217,13 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 busy = false
             }
+        }
+    }
+
+    /** Push notifications (screen 10): tell the server this phone's token. Quiet; push is optional. */
+    private fun registerPush() {
+        viewModelScope.launch {
+            runCatching { Push.register(getApplication<Application>(), deviceName()) }
         }
     }
 
@@ -248,6 +259,8 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         busy = true
         viewModelScope.launch {
             try {
+                // This phone stops getting this user's pushes, while the token still works.
+                withTimeoutOrNull(5_000) { Push.unregister(getApplication<Application>()) }
                 withTimeoutOrNull(10_000) { apiCall { logout() } }
                 endSession("You have signed out.")
             } finally {
