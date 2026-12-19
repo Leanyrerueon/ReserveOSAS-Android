@@ -56,6 +56,7 @@ import com.ucc.reserveosas.ui.components.DropdownField
 import com.ucc.reserveosas.ui.components.MessageBox
 import com.ucc.reserveosas.ui.components.ScreenHeader
 import com.ucc.reserveosas.ui.requests.Badge
+import com.ucc.reserveosas.ui.requests.PageTabs
 import com.ucc.reserveosas.ui.requests.RequestFormat
 import com.ucc.reserveosas.ui.requests.Tone
 import java.time.LocalDate
@@ -363,64 +364,72 @@ fun SettingsAdminScreen(vm: SystemAdminViewModel, onBack: () -> Unit) {
 
 /** Super Admin: who did what, and when (screen 8d). Read-only, newest first. */
 @Composable
-fun AuditLogScreen(vm: SystemAdminViewModel, onBack: () -> Unit, onOpenRequest: (Int) -> Unit) {
+fun AuditLogScreen(vm: SystemAdminViewModel, onBack: () -> Unit, onOpenRequest: (Int) -> Unit, onOpenReports: () -> Unit) {
     LaunchedEffect(Unit) { vm.clearMessages(); vm.openAudit() }
     val today = LocalDate.now()
     Column(Modifier.fillMaxSize().systemBarsPadding()) {
-        ScreenHeader("Audit log", onBack)
-        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                vm.auditQuery, vm::filterAuditSearch, placeholder = { Text("Search details, name or email") }, singleLine = true,
-                trailingIcon = { if (vm.auditQuery.isNotEmpty()) TextButton(onClick = { vm.filterAuditSearch("") }) { Text("Clear") } },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            DropdownField(
-                "Action", vm.auditAction?.let(::actionLabel) ?: "All actions", listOf<String?>(null) + vm.auditActions,
-                { it?.let(::actionLabel) ?: "All actions" }, vm::filterAuditAction, modifier = Modifier.fillMaxWidth(),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DateField("From", vm.auditFrom, { vm.filterAuditDates(it, vm.auditTo) }, earliest = today.minusYears(5), latest = today, clearable = true, modifier = Modifier.weight(1f))
-                DateField("To", vm.auditTo, { vm.filterAuditDates(vm.auditFrom, it) }, earliest = today.minusYears(5), latest = today, clearable = true, modifier = Modifier.weight(1f))
-            }
-            Text("${vm.auditTotal} entries", style = MaterialTheme.typography.labelLarge)
-            vm.error?.let { MessageBox(it, isError = true, onDismiss = vm::clearMessages) }
-        }
-        when {
-            vm.loading && vm.auditItems.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            vm.auditItems.isEmpty() -> Text("No entries match.", textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth().padding(32.dp))
-            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(16.dp), modifier = Modifier.fillMaxSize()) {
-                items(vm.auditItems, key = { it.audit_id }) { e -> AuditCard(e, onOpenRequest) }
-                if (vm.auditHasMore) {
-                    item {
-                        LaunchedEffect(vm.auditItems.size) { vm.loadMoreAudit() }
-                        Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                        }
+        ScreenHeader("Reports", onBack, subtitle = "Audit log — a record of significant actions taken across the system.")
+        PageTabs(
+            tabs = listOf("Monthly Summary" to null, "Audit Logs" to null),
+            selected = 1,
+            onSelect = { if (it == 0) onOpenReports() },
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            // .filter-bar: Search, Action, From, To, Reset (greyed out when nothing is filtered).
+            item {
+                AdminToolbar {
+                    AdminSearch(vm.auditQuery, vm::filterAuditSearch, "Name, email or details", Modifier.fillMaxWidth())
+                    DropdownField(
+                        "Action", vm.auditAction?.let(::actionLabel) ?: "All actions", listOf<String?>(null) + vm.auditActions,
+                        { it?.let(::actionLabel) ?: "All actions" }, vm::filterAuditAction, modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        DateField("From", vm.auditFrom, { vm.filterAuditDates(it, vm.auditTo) }, earliest = today.minusYears(5), latest = today, clearable = true, modifier = Modifier.weight(1f))
+                        DateField("To", vm.auditTo, { vm.filterAuditDates(vm.auditFrom, it) }, earliest = today.minusYears(5), latest = today, clearable = true, modifier = Modifier.weight(1f))
                     }
+                    OutlinedButton(onClick = vm::resetAuditFilters, enabled = vm.auditFiltersOn, modifier = Modifier.fillMaxWidth()) { Text("Reset") }
+                }
+            }
+            vm.error?.let { e -> item { MessageBox(e, isError = true, onDismiss = vm::clearMessages) } }
+            item { AdminCount("${vm.auditTotal} entr${if (vm.auditTotal == 1) "y" else "ies"}") }
+            when {
+                vm.loading && vm.auditItems.isEmpty() -> item {
+                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                }
+                vm.auditItems.isEmpty() -> item { AdminEmpty("No audit log entries yet.") }
+                else -> {
+                    item { AdminPager(vm.auditPage, vm.auditTotalPages, vm::auditGoTo, enabled = !vm.loading) }
+                    items(vm.auditItems, key = { it.audit_id }) { e -> AuditCard(e, onOpenRequest) }
+                    item { AdminPager(vm.auditPage, vm.auditTotalPages, vm::auditGoTo, enabled = !vm.loading) }
                 }
             }
         }
     }
 }
 
-/** "activity_request_created" → "Activity request created". */
-private fun actionLabel(action: String): String = action.replace('_', ' ').replaceFirstChar { it.uppercase() }
+/** "activity_request_created" → "activity request created", as the website shows it. */
+private fun actionLabel(action: String): String = action.replace('_', ' ')
 
+/** One row of the website's audit table (Date & Time, User, Action, Details, IP Address, details link) as a card. */
 @Composable
 private fun AuditCard(e: AuditEntry, onOpenRequest: (Int) -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row {
-                Text(actionLabel(e.action.orEmpty()), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                Text(RequestFormat.timestamp(e.created_at), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            e.details?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-            Small(listOfNotNull(e.full_name ?: "System", e.email, e.ip_address).joinToString(" · "))
-            e.related_request_id?.let { id ->
-                TextButton(onClick = { onOpenRequest(id) }, contentPadding = PaddingValues(0.dp)) { Text("Open the request ›") }
-            }
+    AdminCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AdminChip(actionLabel(e.action.orEmpty()))
+            Text(
+                RequestFormat.timestamp(e.created_at), style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End, modifier = Modifier.weight(1f),
+            )
         }
+        AdminMeta("User", e.full_name ?: "Unknown/deleted user")
+        e.details?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        e.ip_address?.takeIf { it.isNotBlank() }?.let { AdminMeta("IP Address", it) }
+        e.related_request_id?.let { id -> AdminLink("Details ›") { onOpenRequest(id) } }
     }
 }
 

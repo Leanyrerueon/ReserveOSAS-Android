@@ -338,6 +338,7 @@ fun ReserveApp(
                     Destination.Users -> UsersScreen(
                         vm = users,
                         campuses = review.options?.campuses.orEmpty(),
+                        currentUserId = s.user.id,
                         onBack = { nav.back() },
                         onOpenUser = { nav.open(Destination.UserForm(it)) },
                     )
@@ -374,6 +375,7 @@ fun ReserveApp(
                     Destination.AuditLog -> AuditLogScreen(
                         vm = system,
                         onBack = { nav.back() },
+                        onOpenReports = { nav.replace(Destination.Reports) },   // The "Monthly Summary" tab.
                         onOpenRequest = { nav.open(Destination.RequestDetail(it)) },
                     )
 

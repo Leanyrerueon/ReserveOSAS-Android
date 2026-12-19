@@ -171,8 +171,11 @@ class SystemAdminViewModel : ViewModel() {
         private set
     var auditLoadingMore by mutableStateOf(false)
         private set
-    private var auditPage = 0
-    private var auditTotalPages = 1
+    /** The website's pager: [auditPage] of [auditTotalPages]. */
+    var auditPage by mutableStateOf(0)
+        private set
+    var auditTotalPages by mutableStateOf(1)
+        private set
     private var auditLoaded = false
     private var auditJob: Job? = null
     private var searchJob: Job? = null
@@ -181,6 +184,31 @@ class SystemAdminViewModel : ViewModel() {
 
     fun openAudit() {
         if (!auditLoaded) reloadAudit()
+    }
+
+    /** Shows page [p] of the audit log (the website's ‹ Prev 1 2 3 Next ›). */
+    fun auditGoTo(p: Int) {
+        auditJob?.cancel()
+        auditJob = viewModelScope.launch {
+            loading = true
+            when (val r = fetchAudit(p)) {
+                is Outcome.Ok -> {
+                    auditItems = r.data.items.orEmpty()
+                    auditPage = r.data.page
+                    auditTotalPages = r.data.total_pages
+                    auditTotal = r.data.total
+                }
+                is Outcome.Fail -> error = r.message
+            }
+            loading = false
+        }
+    }
+
+    val auditFiltersOn: Boolean get() = auditQuery.isNotBlank() || auditAction != null || auditFrom.isNotEmpty() || auditTo.isNotEmpty()
+
+    fun resetAuditFilters() {
+        auditQuery = ""; auditAction = null; auditFrom = ""; auditTo = ""
+        reloadAudit()
     }
 
     fun reloadAudit() {

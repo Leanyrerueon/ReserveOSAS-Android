@@ -46,8 +46,12 @@ class UsersViewModel : ViewModel() {
         private set
     var listError by mutableStateOf<String?>(null)
         private set
-    private var page = 0
-    private var totalPages = 1
+    /** The website's pager (25 a page): [page] of [totalPages], [perPage] for "Showing a–b of n". */
+    var page by mutableStateOf(0)
+        private set
+    var totalPages by mutableStateOf(1)
+        private set
+    private var perPage = 25
     private var loaded = false
     private var stale = false
     private var listJob: Job? = null
@@ -59,19 +63,23 @@ class UsersViewModel : ViewModel() {
         if (!loaded || stale) reload()
     }
 
-    fun reload() {
+    fun reload() = goToPage(1)
+
+    /** Shows page [p] of the list (the website's ‹ Prev 1 2 3 Next ›). */
+    fun goToPage(p: Int) {
         listJob?.cancel()
         searchJob?.cancel()
         stale = false
         listJob = viewModelScope.launch {
             loading = true
             listError = null
-            when (val r = fetch(1)) {
+            when (val r = fetch(p)) {
                 is Outcome.Ok -> {
                     items = r.data.items.orEmpty()
                     page = r.data.page
                     totalPages = r.data.total_pages
                     total = r.data.total
+                    perPage = r.data.per_page.takeIf { it > 0 } ?: perPage
                     r.data.roles?.takeIf { it.isNotEmpty() }?.let { roles = it }
                     loaded = true
                 }
@@ -97,6 +105,20 @@ class UsersViewModel : ViewModel() {
             }
             loadingMore = false
         }
+    }
+
+    /** "Showing 1–25 of 40 users", or "0 users". */
+    val countText: String
+        get() = if (total > 0) {
+            val from = (page - 1) * perPage + 1
+            "Showing $from–${minOf(from + items.size - 1, total)} of $total users"
+        } else "0 users"
+
+    val filtersOn: Boolean get() = query.isNotBlank() || roleFilter != null || campusFilter.isNotEmpty() || statusFilter != null
+
+    fun clearFilters() {
+        query = ""; roleFilter = null; campusFilter = ""; statusFilter = null
+        reload()
     }
 
     private suspend fun fetch(p: Int) = apiCall {
@@ -237,6 +259,32 @@ class UsersViewModel : ViewModel() {
         }
     }
 
+    /** The card a list button (Reset Password / Deactivate / Activate) is working on. */
+    var actingId by mutableStateOf<Int?>(null)
+        private set
+
+    /** The card buttons, as on the website: act on [user] straight from the list. */
+    fun toggleActive(user: AdminUser) = actOn(user) { apiCall { toggleUserActive(UserIdBody(user.id)) } }
+    fun resetPassword(user: AdminUser) = actOn(user) { apiCall { resetUserPassword(UserIdBody(user.id)) } }
+
+    private fun actOn(user: AdminUser, call: suspend () -> Outcome<AdminResult>) {
+        if (actingId != null) return
+        actingId = user.id
+        message = null
+        listError = null
+        editingNew = false
+        viewModelScope.launch {
+            when (val r = call()) {
+                is Outcome.Ok -> {
+                    showResult(r.data, user.email, "Saved.")
+                    goToPage(page.coerceAtLeast(1))
+                }
+                is Outcome.Fail -> listError = r.message
+            }
+            actingId = null
+        }
+    }
+
     /** The website's message, without the password in it: the password goes to its own dialog. */
     private fun showResult(r: AdminResult, forEmail: String, fallback: String) {
         val pw = r.temporary_password
@@ -252,7 +300,7 @@ class UsersViewModel : ViewModel() {
     fun reset() {
         listJob?.cancel(); searchJob?.cancel()
         items = emptyList(); total = 0; query = ""; roleFilter = null; campusFilter = ""; statusFilter = null
-        loading = false; loadingMore = false; listError = null; page = 0; totalPages = 1; loaded = false; stale = false
+        loading = false; loadingMore = false; listError = null; page = 0; totalPages = 1; perPage = 25; loaded = false; stale = false; actingId = null
         message = null; error = null; tempPassword = null
         editing = null; editingNew = false; editKey = null; saving = null
     }
