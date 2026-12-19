@@ -861,3 +861,44 @@ data class DashboardRecent(
 )
 
 data class DashboardReschedule(val id: Int, val request_id: Int, val title: String?, val new_date: String?, val reason: String?)
+
+// ---- History (GET history): the website's History page ----
+
+/** One page (15) of History. [side] "osas" has the status tabs ([counts]) and the decision details. */
+data class HistoryPage(
+    val side: String?,
+    val show_campus: Boolean?,
+    val status: String?,
+    val q: String?,
+    val counts: HistoryCounts?,
+    val page: Int,
+    val per_page: Int,
+    val total: Int,
+    val total_pages: Int,
+    val items: List<HistoryItem>?,
+)
+
+data class HistoryCounts(val all: Int, val approved: Int, val rejected: Int, val rescheduled: Int)
+
+/** A decided request. [new_date]… are set for a rescheduled one; [status] is approved, declined or rescheduled. */
+data class HistoryItem(
+    val id: Int,
+    val reference_code: String?,
+    val title: String?,
+    val type: String?,
+    val organization: String?,
+    val campus: String?,
+    val submitted_by: String?,
+    val venue: String?,
+    val activity_date: String?,
+    val start_time: String?,
+    val end_time: String?,
+    val new_date: String?,
+    val new_start_time: String?,
+    val new_end_time: String?,
+    val status: String,
+    val status_label: String?,
+    val decided_at: String?,
+    val decided_by: String?,
+    val remark: String?,
+)

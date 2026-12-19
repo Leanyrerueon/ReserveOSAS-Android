@@ -179,7 +179,7 @@ To avoid it, run git from Android Studio's terminal, or don't keep this folder o
 | 9 | Calendar, profile | everyone | `calendar/events`, `profile/*` | done (tested on a phone) |
 | 10 | Push notifications (FCM) | everyone | `devices/register`, `devices/unregister` | done (tested on a phone) |
 
-## Phase 2 (after the screens): match the website's mobile layout  **(in progress)**
+## Phase 2 (after the screens): match the website's mobile layout  **(done)**
 
 Make each Android screen look and flow like the website's mobile view (same sections, order, labels,
 colours and badges), screen by screen. Reference: the website's own files (no screenshots), mainly
@@ -194,7 +194,14 @@ colours and badges), screen by screen. Reference: the website's own files (no sc
 | 2d | New Request in the website's phone order (calendar date picker, attachments, details, off-campus card, "Review your request" dialog); Reschedule form the same way ("Pick a New Date", "Reschedule Details", review dialog). Date pickers show bookings and holidays and block regular holidays and closed dates (`ui/calendar/DatePickerCalendar.kt`, data from `calendar/CalendarSource.kt`) | done |
 | 2e | Notifications as the website's one page with tabs (Notifications, Updates & Notices, Recycle bin; All/Unread and type chips); Activity Schedule calendar like the website's widget (shared day cells with the date picker, holiday legend, day panel); My Profile with the summary card and the "Account settings" card | done |
 | 2f | OSAS pages, in three parts. **2f-1** Manage Requests like the website (Activity Requests / Reschedule Requests tabs, For review / Awaiting signatures, filters, table rows as cards with Pre-approve, Reject, Documents not ready, Mark as signed, Return scan, Revoke; Bulk Cancel wording): done. **2f-2** Reports like the website (Monthly Summary / Audit Logs tabs for the Super Admin, month and campus fields, Export CSV, letterhead, four headline cards, Most requested activity types chart with Combo / Line / Bar, Curricular vs Non-Academic, Activities for the month with Status / Category / Activity type filters, Requests by status with "Show N more statuses"; every number filters the list): done. Print stays on the website. **2f-3** Super Admin pages, in three parts: **3a** User Management (toolbar, pager, cards with Edit / Reset Password / Deactivate, the Add/Edit User form) and Audit Logs (as a Reports tab, filters, pager, entry cards), with the shared admin card pieces in `ui/admin/AdminParts.kt`: done. **3b** Manage Campuses (green cover cards), Manage Organizations (type / adviser / status filters), Venues and Activity Types (table rows as cards with Order, Requests, Shown/Hidden), website dialogs and confirm wording: written. The API's catalog lists have no Users / Members / Activity requests counts, so those card rows are left out (Manage Organizations stays out of the menu, as on the website). **3c** Calendar & Holidays (Holiday source, Add a date, Holidays in <year> with the type picker and Show / Hide / Remove), Notices & Update Log (form on top, All notices cards), System Settings (link cards, Backup & maintenance, grouped number fields with units and one Save Settings; backups stay on the website): done | done |
-| 2g | `docs/MOBILE_VIEW.md`: a compiled description of every website page's mobile view (layout, sections, labels) and the matching app screen, for future reference | written |
+| 2g | `docs/MOBILE_VIEW.md`: a compiled description of every website page's mobile view (layout, sections, labels) and the matching app screen, for future reference | done |
+
+### After Phase 2
+
+| Step | What | Status |
+| --- | --- | --- |
+| History | The website's History page (`GET history`, new in the API): staff tabs with counts, search, Previous / Next pages, decided requests as cards. Menu: Workspace > History, every role. | written |
+| User Guide | The website's User Guide page | next |
 
 ### To do (after Phase 2)
 
@@ -221,7 +228,7 @@ How 2b works:
   app-only pages (drafts, QR scanner, holidays, audit log...) are under "More".
 - Tabs and menu items call `Navigator.openRoot()` (Home + that page). Those pages have no back
   arrow (`LocalShowBack`), like the website; screens opened from them keep it.
-- Not in the app yet (website menu items): History, User Guide, and the adviser's separate
+- Not in the app yet (website menu items): User Guide, and the adviser's separate
   "Activities" list (the app's My Requests already includes requests that name the adviser).
 
 How 2d works:

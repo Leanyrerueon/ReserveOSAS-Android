@@ -36,6 +36,8 @@ sealed interface Destination {
     data object SystemSettings : Destination
     data object AuditLog : Destination
     data object Calendar : Destination
+    /** The website's History page: decided requests. */
+    data object History : Destination
     data object Profile : Destination
 }
 

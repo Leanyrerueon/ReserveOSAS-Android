@@ -49,6 +49,8 @@ import com.ucc.reserveosas.profile.ProfileViewModel
 import com.ucc.reserveosas.push.Push
 import com.ucc.reserveosas.admin.UsersViewModel
 import com.ucc.reserveosas.reports.ReportsViewModel
+import com.ucc.reserveosas.history.HistoryViewModel
+import com.ucc.reserveosas.ui.history.HistoryScreen
 import com.ucc.reserveosas.review.ReviewViewModel
 import com.ucc.reserveosas.session.SessionState
 import com.ucc.reserveosas.session.SessionViewModel
@@ -93,6 +95,7 @@ class MainActivity : ComponentActivity() {
     private val calendar: CalendarViewModel by viewModels()
     private val profile: ProfileViewModel by viewModels()
     private val dashboard: DashboardViewModel by viewModels()
+    private val history: HistoryViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -105,7 +108,7 @@ class MainActivity : ComponentActivity() {
             ReserveOSASTheme(darkTheme = ThemePrefs.darkMode ?: isSystemInDarkTheme()) {
                 ReserveApp(
                     session, nav, requests, newRequest, reschedule, notifications, qr, review, reports, users, catalog, system,
-                    calendar, profile, dashboard,
+                    calendar, profile, dashboard, history,
                     deepLink = deepLink.value,
                     onDeepLinkHandled = { deepLink.value = null },
                 )
@@ -157,6 +160,7 @@ fun ReserveApp(
     calendar: CalendarViewModel,
     profile: ProfileViewModel,
     dashboard: DashboardViewModel,
+    history: HistoryViewModel,
     deepLink: Pair<String?, String?>? = null,
     onDeepLinkHandled: () -> Unit = {},
 ) {
@@ -181,6 +185,7 @@ fun ReserveApp(
             calendar.reset()
             profile.reset()
             dashboard.reset()
+            history.reset()
         }
     }
 
@@ -471,6 +476,13 @@ fun ReserveApp(
                             )
                             nav.finishTo(Destination.RequestDetail(requestId))
                         },
+                    )
+
+                    Destination.History -> HistoryScreen(
+                        vm = history,
+                        isOsas = role == "osas_staff" || role == "osas_admin",
+                        onBack = { nav.back() },
+                        onOpenRequest = { nav.open(Destination.RequestDetail(it)) },
                     )
 
                     Destination.Drafts -> DraftsScreen(

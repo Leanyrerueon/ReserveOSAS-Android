@@ -90,6 +90,11 @@ interface ReserveApi {
     @POST("auth/logout") suspend fun logout(): Response<ApiResult<SignedOut>>
     /** The website's Dashboard numbers (Phase 2b). [recentCampus]: Super Admin list filter. */
     @GET("dashboard") suspend fun dashboard(@Query("recent_campus") recentCampus: Int? = null): Response<ApiResult<Dashboard>>
+    @GET("history") suspend fun history(
+        @Query("status") status: String?,
+        @Query("q") q: String?,
+        @Query("page") page: Int,
+    ): Response<ApiResult<com.ucc.reserveosas.model.HistoryPage>>
     @POST("auth/change-password") suspend fun changePassword(@Body body: ChangePasswordBody): Response<ApiResult<TokenData>>
     @GET("me") suspend fun me(): Response<ApiResult<User>>
 

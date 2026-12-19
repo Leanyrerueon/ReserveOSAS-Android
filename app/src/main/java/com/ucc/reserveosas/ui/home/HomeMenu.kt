@@ -31,6 +31,7 @@ object AppMenu {
                 MenuItem("Manage Requests", AppIcons.List, Destination.ReviewQueue("review")),
                 MenuItem("All Activities", AppIcons.Clipboard, Destination.Requests),
                 MenuItem("Activity Schedule", AppIcons.Calendar, Destination.Calendar),
+                MenuItem("History", AppIcons.History, Destination.History),
                 MenuItem("Reports", AppIcons.Chart, Destination.Reports),
             )
             val more = mutableListOf(
@@ -66,6 +67,7 @@ object AppMenu {
                         MenuItem("My Requests", AppIcons.List, Destination.Requests),
                         // The website's "Activity Schedule" opens the request form.
                         MenuItem("Activity Schedule", AppIcons.Calendar, Destination.NewRequest(null)),
+                        MenuItem("History", AppIcons.History, Destination.History),
                     ),
                 ),
                 MenuSection(

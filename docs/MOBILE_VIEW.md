@@ -81,7 +81,7 @@ from `ui/components/WebStyle.kt`. Tables are always shown as cards, as on a phon
 
 Support (everyone): Notifications · User Guide (the app adds Updates & Notices).
 
-**Not in the app yet:** History, User Guide, and the adviser's separate Activities list (the app's
+**Not in the app yet:** User Guide, and the adviser's separate Activities list (the app's
 My Requests already includes requests that name the adviser). **Manage Organizations** has no menu
 link on the website either, so the app leaves it out of the menu too.
 
@@ -199,6 +199,22 @@ link on the website either, so the app leaves it out of the menu too.
     **Change password**, and "Forgot password".
 - **App:** `ui/profile/ProfileScreen.kt`, the same two cards. The initials avatar is drawn on the
   active green.
+
+### History (`views/history/index.php`)
+
+- **Website:**
+  - Title "History". Subtitle for OSAS: "Activity requests that have been approved, rejected, or
+    rescheduled."; for requesters: "Your activity requests that have been approved."
+  - OSAS only: pill tabs **All · Approved · Rejected · Rescheduled**, each with its count.
+  - Search: "Search title, reference, organization, submitter…" (requesters: without submitter), with Clear.
+  - "Showing a–b of n" with **Previous · Page n of m · Next** (15 a page).
+  - Table rows as cards: Activity (title, reference · type), Organization, Submitted by (OSAS),
+    Campus (Super Admin), Activity date (a rescheduled one shows the new date and time, the original
+    struck through), Venue, Status badge (OSAS), Decision / Approved on (with "by <name>" and the
+    remarks for OSAS), details link.
+  - Empty states: "No results for "…"", "Nothing here yet", "No approved activities yet".
+- **App:** `ui/history/HistoryScreen.kt` and `history/HistoryViewModel.kt`, from `GET history`
+  (the website's own query, `HistoryController::fetch()`).
 
 ### QR verification (`views/qr/verify.php`, no sign-in)
 
@@ -394,7 +410,6 @@ The app's admin pages share the website's card pieces (`.admin-toolbar`, `.admin
 
 | Website page | Why |
 | --- | --- |
-| History (`views/history`) | Not built yet (listed in PROJECT_CONTEXT). |
 | User Guide (`views/guide`) | Not built yet. |
 | Adviser's Activities list | The app's My Requests already includes requests that name the adviser. |
 | Print request form / print report | Printing stays on the website; the app downloads the request form PDF. |
