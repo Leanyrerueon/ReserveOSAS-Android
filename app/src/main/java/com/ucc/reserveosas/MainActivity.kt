@@ -347,7 +347,15 @@ fun ReserveApp(
 
                     Destination.AdminNotices -> NoticesAdminScreen(vm = system, onBack = { nav.back() })
                     Destination.Holidays -> HolidaysScreen(vm = system, onBack = { nav.back() })
-                    Destination.SystemSettings -> SettingsAdminScreen(vm = system, onBack = { nav.back() })
+                    Destination.SystemSettings -> SettingsAdminScreen(
+                        vm = system,
+                        onBack = { nav.back() },
+                        // The website's settings cards link to these pages.
+                        onOpenTypes = { nav.open(Destination.Catalog(com.ucc.reserveosas.admin.CatalogKind.ActivityTypes)) },
+                        onOpenVenues = { nav.open(Destination.Catalog(com.ucc.reserveosas.admin.CatalogKind.Venues)) },
+                        onOpenHolidays = { nav.open(Destination.Holidays) },
+                        onOpenNotices = { nav.open(Destination.AdminNotices) },
+                    )
                     Destination.Calendar -> {
                         // Faculty advisers and the Super Admin can pick a campus; everyone else sees their own.
                         val canPickCampus = role == "faculty_adviser" || role == "osas_admin"

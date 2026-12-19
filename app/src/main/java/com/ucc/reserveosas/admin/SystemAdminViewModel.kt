@@ -108,7 +108,7 @@ class SystemAdminViewModel : ViewModel() {
 
     /** Adds a closed date (or a range of dates) by hand. */
     fun addHoliday(date: String, endDate: String?, name: String, type: String, onDone: () -> Unit) = change(
-        "save", "holidays/add",
+        "add", "holidays/add",
         mapOf(
             "holiday_date" to date, "name" to name.trim(), "holiday_type" to type,
             "is_range" to (endDate != null), "holiday_end_date" to endDate,
@@ -150,6 +150,12 @@ class SystemAdminViewModel : ViewModel() {
     /** Saves one setting; the server keeps the others as they are. */
     fun saveSetting(key: String, value: String, onDone: () -> Unit) =
         change("save", "settings", mapOf("settings" to mapOf(key to value.trim())), onDone, ::loadSettings)
+
+    /** The website's "Save Settings": every changed value in one go ([values]: key → new value). */
+    fun saveSettings(values: Map<String, String>) {
+        if (values.isEmpty()) return
+        change("save", "settings", mapOf("settings" to values), reload = ::loadSettings)
+    }
 
     /** Runs the data clean-up now (old drafts, notifications in the bin, logs… per the retention settings). */
     fun runCleanup() = change("cleanup", "retention/run", emptyMap(), reload = ::loadSettings)

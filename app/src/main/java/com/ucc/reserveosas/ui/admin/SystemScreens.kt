@@ -1,5 +1,24 @@
 package com.ucc.reserveosas.ui.admin
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
+import com.ucc.reserveosas.Api
+import com.ucc.reserveosas.ui.theme.webColors
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,206 +82,275 @@ import java.time.LocalDate
 
 // ============================== Notices ==============================
 
-/** Super Admin: post, edit and delete the Updates & Notices everyone sees (screen 8d). */
+/**
+ * Phase 2f-3c: the website's "Notices & Update Log" page. The "Post a notice" form on top (it
+ * becomes "Edit notice" when a notice's Edit is tapped), then "All notices", pinned first.
+ */
 @Composable
 fun NoticesAdminScreen(vm: SystemAdminViewModel, onBack: () -> Unit) {
     LaunchedEffect(Unit) { vm.clearMessages(); vm.loadNotices() }
-    var editing by rememberSaveable { mutableStateOf<Int?>(null) }   // 0 = new
+    var editId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var confirmDelete by rememberSaveable { mutableStateOf<Int?>(null) }
     val list = vm.notices
     val types = list?.types.labelMap()
     val audiences = list?.audiences.labelMap()
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val editing = list?.items?.firstOrNull { it.notice_id == editId }
 
-    Page("Notices (admin)", vm, onBack, onAdd = { vm.clearMessages(); editing = 0 }, addLabel = "Post a notice",
-        intro = "Notices appear under Updates & Notices for the chosen audience, pinned ones first. Drafts are not shown yet.",
-        empty = list != null && list.items.isNullOrEmpty(), loadingFirst = list == null && vm.loading) {
-        items(list?.items.orEmpty(), key = { it.notice_id }) { n -> NoticeCard(n, types, audiences) { vm.clearMessages(); editing = n.notice_id } }
-    }
-
-    editing?.let { id ->
-        NoticeDialog(vm, list?.items?.firstOrNull { it.notice_id == id }, types, audiences) { editing = null }
-    }
-}
-
-@Composable
-private fun NoticeCard(n: AdminNotice, types: Map<String, String>, audiences: Map<String, String>, onClick: () -> Unit) {
-    ClickCard(onClick) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (n.is_pinned) Badge("Pinned", Tone.Pending)
-            Badge(types[n.notice_type] ?: n.notice_type ?: "Notice", if (n.notice_type == "maintenance") Tone.Danger else Tone.Info)
-            Badge(if (n.is_published) "Published" else "Draft", if (n.is_published) Tone.Success else Tone.Pending)
-            n.version_label?.takeIf { it.isNotBlank() }?.let { Badge(it, Tone.Info) }
+    Column(Modifier.fillMaxSize().systemBarsPadding()) {
+        ScreenHeader("Notices & Update Log", onBack, subtitle = "Post system updates, maintenance windows and office notices. They appear under Notifications > Updates & Notices.")
+        LazyColumn(
+            state = listState,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
+            modifier = Modifier.fillMaxSize().imePadding(),
+        ) {
+            vm.message?.let { m -> item { MessageBox(m, isError = false, onDismiss = vm::clearMessages) } }
+            vm.error?.let { e -> item { MessageBox(e, isError = true, onDismiss = vm::clearMessages) } }
+            item(key = "form:${editId ?: 0}") {
+                NoticeForm(vm, editing, types, audiences, onDone = { editId = null }, onCancel = { editId = null })
+            }
+            item {
+                Group("All notices", "${list?.items?.size ?: 0} notice${if (list?.items?.size == 1) "" else "s"}. Pinned first, then newest.") {}
+            }
+            when {
+                list == null && vm.loading -> item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+                list?.items.isNullOrEmpty() -> item { Note("No notices yet.") }
+                else -> items(list?.items.orEmpty(), key = { it.notice_id }) { n ->
+                    NoticeCard(
+                        n, types, audiences, vm.busy,
+                        onEdit = {
+                            vm.clearMessages(); editId = n.notice_id
+                            scope.launch { listState.animateScrollToItem(0) }
+                        },
+                        onDelete = { confirmDelete = n.notice_id },
+                    )
+                }
+            }
         }
-        Text(n.title ?: "", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Small(n.body.orEmpty().take(160) + if ((n.body?.length ?: 0) > 160) "…" else "")
-        Small(
-            listOfNotNull(
-                audiences[n.audience] ?: n.audience,
-                n.show_until?.let { "until ${RequestFormat.date(it)}" },
-                n.read_count?.let { "read by $it" },
-                n.created_by_name,
-                RequestFormat.timestamp(n.created_at).ifEmpty { null },
-            ).joinToString(" · ")
+    }
+
+    confirmDelete?.let { id ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("Delete this notice?") },
+            text = { Text("It disappears from everyone's Updates & Notices tab.") },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = null; if (editId == id) editId = null; vm.deleteNotice(id) }) {
+                    Text("Delete", color = MaterialTheme.webColors.danger)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
         )
     }
 }
 
+/** The "Post a notice" / "Edit notice" form ([n] null = a new notice). */
 @Composable
-private fun NoticeDialog(vm: SystemAdminViewModel, n: AdminNotice?, types: Map<String, String>, audiences: Map<String, String>, onClose: () -> Unit) {
+private fun NoticeForm(
+    vm: SystemAdminViewModel, n: AdminNotice?, types: Map<String, String>, audiences: Map<String, String>,
+    onDone: () -> Unit, onCancel: () -> Unit,
+) {
     var title by rememberSaveable { mutableStateOf(n?.title.orEmpty()) }
     var body by rememberSaveable { mutableStateOf(n?.body.orEmpty()) }
-    var type by rememberSaveable { mutableStateOf(n?.notice_type ?: "notice") }
+    var type by rememberSaveable { mutableStateOf(n?.notice_type ?: types.keys.firstOrNull() ?: "notice") }
     var audience by rememberSaveable { mutableStateOf(n?.audience ?: "all") }
     var version by rememberSaveable { mutableStateOf(n?.version_label.orEmpty()) }
     var until by rememberSaveable { mutableStateOf(n?.show_until.orEmpty()) }
     var pinned by rememberSaveable { mutableStateOf(n?.is_pinned ?: false) }
     var published by rememberSaveable { mutableStateOf(n?.is_published ?: true) }
     var markUnread by rememberSaveable { mutableStateOf(false) }
-    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val today = LocalDate.now()
+    val reset = { title = ""; body = ""; version = ""; until = ""; pinned = false; published = true; markUnread = false }
 
-    FormDialog(
-        vm, if (n == null) "Post a notice" else "Edit notice", title.isNotBlank() && body.isNotBlank(),
-        saveLabel = if (n == null && published) "Post" else "Save",
-        onSave = {
-            vm.saveNotice(
-                n?.notice_id,
-                mapOf(
-                    "title" to title.trim(), "body" to body.trim(), "notice_type" to type, "audience" to audience,
-                    "version_label" to version.trim(), "show_until" to until, "is_pinned" to pinned, "is_published" to published,
-                ),
-                markUnread, onClose,
-            )
-        },
-        onClose = onClose,
-        extraButton = {
-            if (n != null) {
-                TextButton(onClick = { confirmDelete = true }, enabled = vm.busy == null) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-            }
-        },
-    ) {
-        OutlinedTextField(title, { title = it.take(150) }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(body, { body = it.take(5000) }, label = { Text("Message") }, minLines = 4, modifier = Modifier.fillMaxWidth())
+    Group(if (n == null) "Post a notice" else "Edit notice", "Users see a \"New\" count on the Updates & Notices tab until they open it. No email is sent.") {
+        OutlinedTextField(title, { title = it.take(150) }, label = { Text("Title") }, placeholder = { Text("e.g. ReserveOSAS v1.1 is live") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            body, { body = it.take(5000) }, label = { Text("Message") }, minLines = 4,
+            placeholder = { Text("What changed, or what users need to know. Line breaks are kept.") }, modifier = Modifier.fillMaxWidth(),
+        )
         DropdownField("Type", types[type] ?: type, types.keys.toList(), { types[it] ?: it }, { type = it }, modifier = Modifier.fillMaxWidth())
         DropdownField("Who sees it", audiences[audience] ?: audience, audiences.keys.toList(), { audiences[it] ?: it }, { audience = it }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(version, { version = it.take(20) }, label = { Text("Version (optional, e.g. v1.4)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(version, { version = it.take(20) }, label = { Text("Version (optional, for updates)") }, placeholder = { Text("e.g. v1.1") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         DateField("Show until (optional)", until, { until = it }, earliest = today, latest = today.plusYears(2), clearable = true, modifier = Modifier.fillMaxWidth())
         CheckRow("Pin to the top", pinned) { pinned = it }
-        CheckRow("Published (unticked = draft, not shown)", published) { published = it }
-        if (n != null) CheckRow("Show as new again to everyone", markUnread) { markUnread = it }
+        CheckRow("Published (untick to keep as a draft)", published) { published = it }
+        if (n != null) CheckRow("Show as new to everyone again", markUnread) { markUnread = it }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (n != null) OutlinedButton(onClick = onCancel, enabled = vm.busy == null, modifier = Modifier.weight(1f)) { Text("Cancel") }
+            Button(
+                onClick = {
+                    vm.saveNotice(
+                        n?.notice_id,
+                        mapOf(
+                            "title" to title.trim(), "body" to body.trim(), "notice_type" to type, "audience" to audience,
+                            "version_label" to version.trim(), "show_until" to until, "is_pinned" to pinned, "is_published" to published,
+                        ),
+                        markUnread,
+                    ) { reset(); onDone() }
+                },
+                enabled = vm.busy == null && title.isNotBlank() && body.isNotBlank(),
+                modifier = Modifier.weight(1f),
+            ) { Text(if (vm.busy == "save") "Saving…" else if (n == null) "Post notice" else "Save changes") }
+        }
     }
+}
 
-    if (confirmDelete && n != null) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete this notice?") },
-            text = { Text("\u201c${n.title}\u201d is removed for everyone. This can't be undone.") },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; vm.deleteNotice(n.notice_id); onClose() }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
-        )
+/** A row of the website's notices table: Posted, Title (Pinned), Type, Audience, Status, Seen by, Edit / Delete. */
+@Composable
+private fun NoticeCard(n: AdminNotice, types: Map<String, String>, audiences: Map<String, String>, busy: String?, onEdit: () -> Unit, onDelete: () -> Unit) {
+    val expired = n.show_until?.let { runCatching { LocalDate.parse(it.take(10)).isBefore(LocalDate.now()) }.getOrDefault(false) } == true
+    val status = if (!n.is_published) "Draft" else if (expired) "Expired" else "Shown"
+    AdminCard(actions = {
+        AdminBtn("Edit", enabled = busy == null, onClick = onEdit)
+        AdminBtn(if (busy == "delete:${n.notice_id}") "Deleting…" else "Delete", AdminBtnStyle.Danger, enabled = busy == null, onClick = onDelete)
+    }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AdminTitle(n.title.orEmpty(), modifier = Modifier.weight(1f))
+            Badge(status, if (status == "Shown") Tone.Success else Tone.Danger)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (n.is_pinned) Badge("Pinned", Tone.Pending)
+            n.version_label?.takeIf { it.isNotBlank() }?.let { AdminChip(it) }
+        }
+        AdminMeta("Posted", RequestFormat.date(n.created_at))
+        AdminMeta("Type", types[n.notice_type] ?: n.notice_type.orEmpty())
+        AdminMeta("Audience", mapOf("all" to "Everyone", "requesters" to "Requesters", "osas" to "OSAS")[n.audience] ?: audiences[n.audience] ?: n.audience.orEmpty())
+        AdminMeta("Seen by", (n.read_count ?: 0).toString())
     }
 }
 
 // ============================== Holidays ==============================
 
-/** Super Admin: holidays and closed dates per year, and the holiday feed (screen 8d). */
-@OptIn(ExperimentalMaterial3Api::class)
+/** .hol-dot colours per holiday type (the calendar's tag colours). */
+@Composable
+private fun holidayDot(type: String?): Color {
+    val dark = MaterialTheme.webColors.isDark
+    return when (type) {
+        "special" -> if (dark) Color(0xFFF8D38A) else Color(0xFF8A5A0B)
+        "closed" -> if (dark) Color(0xFFFFB3AA) else Color(0xFF7A2E2E)
+        "regional" -> MaterialTheme.webColors.muted
+        else -> if (dark) Color(0xFFFFB3AA) else Color(0xFFA1251A)
+    }
+}
+
+/**
+ * Phase 2f-3c: the website's "Calendar & Holidays" page. Three cards: Holiday source (switch,
+ * feed link, last sync, Sync now, Save settings), Add a date, and Holidays in <year> with the year
+ * links; each date has its type picker and Show / Hide / Remove.
+ */
 @Composable
 fun HolidaysScreen(vm: SystemAdminViewModel, onBack: () -> Unit) {
     LaunchedEffect(Unit) { vm.clearMessages(); vm.loadHolidays() }
-    var adding by rememberSaveable { mutableStateOf(false) }
-    var feedOpen by rememberSaveable { mutableStateOf(false) }
-    var typeFor by rememberSaveable { mutableStateOf<Int?>(null) }
     var confirmRemove by rememberSaveable { mutableStateOf<Int?>(null) }
     val h = vm.holidays
     val types = h?.types.labelMap()
+    val web = MaterialTheme.webColors
 
-    Page("Holidays", vm, onBack, onAdd = { vm.clearMessages(); adding = true }, addLabel = "Add a date",
-        intro = "Requests can't be filed on these dates (regional holidays are shown but don't block). " +
-            "Dates from the feed can be hidden or re-typed; dates you add can be removed.",
-        empty = h != null && h.items.isNullOrEmpty(), loadingFirst = h == null && vm.loading) {
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(vm.holidayYears.toList()) { y ->
-                    FilterChip(selected = vm.holidayYear == y, onClick = { vm.loadHolidays(y) }, label = { Text(y.toString()) })
-                }
-            }
-        }
-        if (h != null) {
-            item {
-                ClickCard({ vm.clearMessages(); feedOpen = true }) {
-                    Text("Holiday feed", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Small(if (h.enabled == true) "On: Philippine holidays are added automatically." else "Off: only the dates you add are used.")
-                    h.last_sync?.let { Small("Last sync: ${RequestFormat.timestamp(it).ifEmpty { it }}") }
-                    h.last_error?.takeIf { it.isNotBlank() }?.let { Text("Last error: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = vm::syncHolidays, enabled = vm.busy == null && h.enabled == true) {
-                            Text(if (vm.busy == "sync") "Syncing…" else "Sync now")
+    Column(Modifier.fillMaxSize().systemBarsPadding()) {
+        ScreenHeader(
+            "Calendar & Holidays", onBack,
+            subtitle = "Philippine holidays from Google Calendar, plus OSAS closed dates. They show on every calendar and limit which dates can be booked.",
+        )
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
+            modifier = Modifier.fillMaxSize().imePadding(),
+        ) {
+            vm.message?.let { m -> item { MessageBox(m, isError = false, onDismiss = vm::clearMessages) } }
+            vm.error?.let { e -> item { MessageBox(e, isError = true, onDismiss = vm::clearMessages) } }
+            if (h == null) {
+                item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { if (vm.loading) CircularProgressIndicator() } }
+            } else {
+                item(key = "source:${h.enabled}:${h.feed_url}") { HolidaySource(vm, h.enabled == true, h.feed_url.orEmpty(), h.last_sync, h.last_error) }
+                item { AddDate(vm, types) }
+                item {
+                    Group("Holidays in ${vm.holidayYear}", "${h.items.orEmpty().size} date${if (h.items.orEmpty().size == 1) "" else "s"}. Changing the type of a Google holiday keeps your choice when the list is synced again.") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            vm.holidayYears.forEach { y ->
+                                val on = y == vm.holidayYear
+                                Text(
+                                    y.toString(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                    color = if (on) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) web.activeGreen else web.card)
+                                        .border(1.dp, if (on) web.activeGreen else web.border, RoundedCornerShape(8.dp))
+                                        .clickable(enabled = !on && !vm.loading) { vm.loadHolidays(y) }.padding(horizontal = 10.dp, vertical = 5.dp),
+                                )
+                            }
                         }
-                        TextButton(onClick = { vm.clearMessages(); feedOpen = true }) { Text("Feed settings") }
+                        if (h.items.isNullOrEmpty()) Note("No holidays saved for ${vm.holidayYear} yet. Press Sync now above, or add a date.")
                     }
                 }
+                items(h.items.orEmpty(), key = { it.holiday_id }) { d ->
+                    HolidayRow(d, types, vm.busy, onType = { vm.changeHolidayType(d.holiday_id, it) {} },
+                        onRemove = { confirmRemove = d.holiday_id }, onShow = { vm.restoreHoliday(d.holiday_id) })
+                }
             }
-        }
-        items(h?.items.orEmpty(), key = { it.holiday_id }) { d ->
-            HolidayCard(d, types, vm.busy, onType = { vm.clearMessages(); typeFor = d.holiday_id }, onRemove = { confirmRemove = d.holiday_id },
-                onRestore = { vm.restoreHoliday(d.holiday_id) })
         }
     }
 
-    if (adding) AddHolidayDialog(vm, types) { adding = false }
-    if (feedOpen && h != null) FeedDialog(vm, h.enabled == true, h.feed_url.orEmpty()) { feedOpen = false }
-    typeFor?.let { id ->
-        val d = h?.items?.firstOrNull { it.holiday_id == id }
-        if (d != null) {
-            var type by rememberSaveable(id) { mutableStateOf(d.holiday_type ?: "regular") }
-            FormDialog(vm, "Change type", true, onSave = { vm.changeHolidayType(id, type) { typeFor = null } }, onClose = { typeFor = null }) {
-                Text("${RequestFormat.date(d.holiday_date)}: ${d.name}", style = MaterialTheme.typography.bodyMedium)
-                DropdownField("Type", types[type] ?: type, types.keys.toList(), { types[it] ?: it }, { type = it }, modifier = Modifier.fillMaxWidth())
-                if (d.fromFeed) Small("The feed won't change this type back on the next sync.")
-            }
-        }
-    }
     confirmRemove?.let { id ->
         val d = h?.items?.firstOrNull { it.holiday_id == id }
-        if (d != null) {
-            AlertDialog(
-                onDismissRequest = { confirmRemove = null },
-                title = { Text(if (d.fromFeed) "Hide this holiday?" else "Remove this date?") },
-                text = { Text(if (d.fromFeed) "It stays hidden after the next sync; you can restore it." else "Requests can be filed on this date again.") },
-                confirmButton = { TextButton(onClick = { confirmRemove = null; vm.removeHoliday(id) }) { Text(if (d.fromFeed) "Hide" else "Remove") } },
-                dismissButton = { TextButton(onClick = { confirmRemove = null }) { Text("Cancel") } },
-            )
+        if (d == null) { confirmRemove = null; return@let }
+        val verb = if (d.fromFeed) "Hide" else "Remove"
+        AlertDialog(
+            onDismissRequest = { confirmRemove = null },
+            title = { Text("$verb ${d.name}?") },
+            text = { Text(if (d.fromFeed) "It will be hidden from every calendar and no longer limit bookings. You can show it again later." else "This date will be removed.") },
+            confirmButton = { TextButton(onClick = { confirmRemove = null; vm.removeHoliday(id) }) { Text(verb, color = web.danger) } },
+            dismissButton = { TextButton(onClick = { confirmRemove = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** The "Holiday source" card. */
+@Composable
+private fun HolidaySource(vm: SystemAdminViewModel, enabled: Boolean, feedUrl: String, lastSync: String?, lastError: String?) {
+    var on by rememberSaveable { mutableStateOf(enabled) }
+    var url by rememberSaveable { mutableStateOf(feedUrl) }
+    val web = MaterialTheme.webColors
+    Group("Holiday source", null) {
+        Text(
+            buildAnnotatedString {
+                append("Booking rule: ")
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("regular holidays") }
+                append(" and ")
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("OSAS closed dates") }
+                append(" can't be booked; ")
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("special non-working days") }
+                append(" can, with a warning on the calendar.")
+            },
+            fontSize = 13.sp, color = web.muted,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text("Show Philippine holidays", fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Switch(checked = on, onCheckedChange = { on = it })
+        }
+        OutlinedTextField(
+            url, { url = it.trim().take(500) }, label = { Text("Google holiday feed (.ics link)") }, singleLine = true,
+            supportingText = { Text("Google's public \"Holidays in the Philippines\" calendar. Leave empty to use the default.") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            lastSync?.let { "Last synced ${RequestFormat.timestamp(it).ifEmpty { it }}" } ?: "Not synced yet",
+            fontWeight = FontWeight.Bold, fontSize = 13.sp,
+        )
+        lastError?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 12.5.sp, color = web.danger) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = vm::syncHolidays, enabled = vm.busy == null && enabled, modifier = Modifier.weight(1f)) {
+                Text(if (vm.busy == "sync") "Syncing…" else "Sync now")
+            }
+            Button(onClick = { vm.saveHolidaySettings(on, url) {} }, enabled = vm.busy == null, modifier = Modifier.weight(1f)) {
+                Text(if (vm.busy == "save") "Saving…" else "Save settings")
+            }
         }
     }
 }
 
+/** The "Add a date" card. */
 @Composable
-private fun HolidayCard(d: AdminHoliday, types: Map<String, String>, busy: String?, onType: () -> Unit, onRemove: () -> Unit, onRestore: () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(start = 14.dp, top = 10.dp, end = 4.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(RequestFormat.date(d.holiday_date), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(d.name ?: "", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Badge(types[d.holiday_type] ?: d.holiday_type ?: "", if (d.holiday_type == "regional") Tone.Info else Tone.Pending)
-                Badge(if (d.fromFeed) "From the feed" else "Added by ${d.created_by_name ?: "OSAS"}", Tone.Info)
-                if (d.is_hidden) Badge("Hidden", Tone.Danger)
-            }
-            Row {
-                TextButton(onClick = onType, enabled = busy == null) { Text("Change type") }
-                if (d.is_hidden) {
-                    TextButton(onClick = onRestore, enabled = busy == null) { Text(if (busy == "restore:${d.holiday_id}") "Restoring…" else "Restore") }
-                } else {
-                    TextButton(onClick = onRemove, enabled = busy == null) {
-                        Text(if (busy == "remove:${d.holiday_id}") "Saving…" else if (d.fromFeed) "Hide" else "Remove", color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AddHolidayDialog(vm: SystemAdminViewModel, types: Map<String, String>, onClose: () -> Unit) {
+private fun AddDate(vm: SystemAdminViewModel, types: Map<String, String>) {
     var date by rememberSaveable { mutableStateOf("") }
     var range by rememberSaveable { mutableStateOf(false) }
     var end by rememberSaveable { mutableStateOf("") }
@@ -270,94 +358,232 @@ private fun AddHolidayDialog(vm: SystemAdminViewModel, types: Map<String, String
     var type by rememberSaveable { mutableStateOf("closed") }
     val first = LocalDate.of(vm.holidayYears.first, 1, 1)
     val last = LocalDate.of(vm.holidayYears.last, 12, 31)
-    FormDialog(
-        vm, "Add a date", date.isNotEmpty() && name.isNotBlank() && (!range || end.isNotEmpty()),
-        onSave = { vm.addHoliday(date, if (range) end else null, name, type, onClose) },
-        onClose = onClose,
-    ) {
-        DateField(if (range) "From" else "Date", date, { date = it }, earliest = first, latest = last, modifier = Modifier.fillMaxWidth())
-        CheckRow("Several days (e.g. a school break)", range) { range = it }
-        if (range) {
-            DateField("To", end, { end = it }, earliest = runCatching { LocalDate.parse(date) }.getOrDefault(first), latest = last, modifier = Modifier.fillMaxWidth())
+    Group("Add a date", "School breaks, campus events, or a holiday Google doesn't have yet (e.g. a new proclamation or Eid'l Fitr / Eid'l Adha).") {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().clickable { range = !range }) {
+            Switch(checked = range, onCheckedChange = { range = it })
+            Text("Date range (several days)", fontSize = 14.sp)
         }
-        OutlinedTextField(name, { name = it.take(150) }, label = { Text("Name (e.g. Christmas break)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DateField(if (range) "From" else "Date", date, { date = it }, earliest = first, latest = last, modifier = Modifier.weight(1f))
+            if (range) DateField("To", end, { end = it }, earliest = runCatching { LocalDate.parse(date) }.getOrDefault(first), latest = last, modifier = Modifier.weight(1f))
+        }
+        OutlinedTextField(name, { name = it.take(150) }, label = { Text("Name") }, placeholder = { Text("e.g. Semestral break") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         DropdownField("Type", types[type] ?: type, types.keys.toList(), { types[it] ?: it }, { type = it }, modifier = Modifier.fillMaxWidth())
+        Button(
+            onClick = { vm.addHoliday(date, if (range) end else null, name.trim(), type) { date = ""; end = ""; name = ""; range = false } },
+            enabled = vm.busy == null && date.isNotEmpty() && name.isNotBlank() && (!range || end.isNotEmpty()),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(if (vm.busy == "add") "Adding…" else "Add date") }
     }
 }
 
+/** A row of the website's holidays table: Date, Name (Hidden), Type (picker with its dot), Source, Show / Hide / Remove. */
 @Composable
-private fun FeedDialog(vm: SystemAdminViewModel, enabled: Boolean, feedUrl: String, onClose: () -> Unit) {
-    var on by rememberSaveable { mutableStateOf(enabled) }
-    var url by rememberSaveable { mutableStateOf(feedUrl) }
-    FormDialog(vm, "Holiday feed", !on || url.isNotBlank(), onSave = { vm.saveHolidaySettings(on, url, onClose) }, onClose = onClose) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text("Add holidays from the feed automatically", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            Switch(checked = on, onCheckedChange = { on = it })
+private fun HolidayRow(d: AdminHoliday, types: Map<String, String>, busy: String?, onType: (String) -> Unit, onRemove: () -> Unit, onShow: () -> Unit) {
+    val date = runCatching { LocalDate.parse(d.holiday_date?.take(10)) }.getOrNull()
+    AdminCard(actions = {
+        if (d.is_hidden) AdminBtn(if (busy == "restore:${d.holiday_id}") "Showing…" else "Show", AdminBtnStyle.Primary, enabled = busy == null, onClick = onShow)
+        else AdminBtn(
+            if (busy == "remove:${d.holiday_id}") "Saving…" else if (d.fromFeed) "Hide" else "Remove",
+            AdminBtnStyle.Danger, enabled = busy == null, onClick = onRemove,
+        )
+    }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                date?.format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d", java.util.Locale.US)) ?: d.holiday_date.orEmpty(),
+                fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.webColors.muted, modifier = Modifier.weight(1f),
+            )
+            if (d.is_hidden) Badge("Hidden", Tone.Danger)
         }
-        OutlinedTextField(url, { url = it.trim() }, label = { Text("Calendar feed address (.ics)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-        Small("The default is Google's public calendar of Philippine holidays.")
+        AdminTitle(d.name.orEmpty())
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(holidayDot(d.holiday_type)))
+            DropdownField(
+                "Type", types[d.holiday_type] ?: d.holiday_type.orEmpty(), types.keys.toList(), { types[it] ?: it },
+                { if (it != d.holiday_type) onType(it) }, enabled = busy == null, modifier = Modifier.weight(1f),
+            )
+        }
+        AdminMeta("Source", if (d.fromFeed) "Google" else "OSAS")
+        if (d.fromFeed && d.type_locked == "1") Note("type set by OSAS")
     }
 }
 
 // ============================== Settings ==============================
 
-/** Super Admin: system settings (lead times, file sizes, timeouts, data retention) and the clean-up (screen 8d). */
+/** The website's setting groups (views/admin/settings), in its order. Keys not listed go to "Other". */
+private val SETTING_GROUPS = listOf(
+    Triple("Request rules", "How early organizations must file an activity request, and how far ahead they may schedule one.",
+        listOf("lead_time_on_campus_days", "lead_time_off_campus_days", "max_advance_months")),
+    Triple("Approvals & wet signatures", "After the online pre-approval, how long requesters have to bring the signed form to OSAS before the request expires.",
+        listOf("signature_deadline_days")),
+    Triple("QR codes", "How long an approved (wet-signed) activity's QR code stays valid.", listOf("qr_expiration_days")),
+    Triple("File uploads", "Size limits for documents and profile pictures.", listOf("document_max_size_mb", "photo_max_size_mb")),
+    Triple("Lists & display", "What OSAS staff see by default in list pages.", listOf("staff_list_window_months")),
+    Triple("Data retention", "Old login attempts, read notifications, QR scan logs and notifications left in the recycle bin are removed automatically once a day. Requests, documents, approvals and audit logs are never removed.",
+        listOf("retention_login_attempts_days", "retention_read_notifications_days", "notification_bin_days", "retention_scan_logs_months")),
+    Triple("Sign-in & sessions", "How long people stay signed in. Changes apply to everyone on their next page load.",
+        listOf("session_idle_minutes", "session_absolute_hours")),
+)
+
+/** The unit beside each field, from the key's ending (as the website works it out). */
+private fun unitFor(key: String) = when {
+    key.endsWith("_days") -> "days"
+    key.endsWith("_months") -> "months"
+    key.endsWith("_minutes") -> "minutes"
+    key.endsWith("_hours") -> "hours"
+    key.endsWith("_mb") -> "MB"
+    else -> ""
+}
+
+/**
+ * Phase 2f-3c: the website's "System Settings" page. Link cards for Activity types, Venues,
+ * Calendar & holidays and Notices; Backup & maintenance (downloads stay on the website, clean-up
+ * runs here); then every setting group as number fields with one "Save Settings".
+ */
 @Composable
-fun SettingsAdminScreen(vm: SystemAdminViewModel, onBack: () -> Unit) {
-    LaunchedEffect(Unit) { vm.clearMessages(); vm.loadSettings() }
-    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+fun SettingsAdminScreen(
+    vm: SystemAdminViewModel,
+    onBack: () -> Unit,
+    onOpenTypes: () -> Unit,
+    onOpenVenues: () -> Unit,
+    onOpenHolidays: () -> Unit,
+    onOpenNotices: () -> Unit,
+) {
+    LaunchedEffect(Unit) { vm.clearMessages(); vm.loadSettings(); if (vm.holidays == null) vm.loadHolidays() }
     var confirmCleanup by rememberSaveable { mutableStateOf(false) }
     val s = vm.settings
+    val uri = LocalUriHandler.current
+    // The values being typed, by key (filled from the server once it answers).
+    val values = remember { mutableStateMapOf<String, String>() }
+    LaunchedEffect(s) { s?.items?.forEach { values[it.setting_key] = it.setting_value.orEmpty() } }
+    val byKey = s?.items.orEmpty().associateBy { it.setting_key }
+    val grouped = SETTING_GROUPS.flatMap { it.third }.toSet()
+    val groups = SETTING_GROUPS + listOfNotNull(
+        byKey.keys.filter { it !in grouped }.takeIf { it.isNotEmpty() }?.let { Triple("Other", "Additional system values.", it) },
+    )
+    val changed = byKey.filter { (k, st) -> values[k] != null && values[k] != st.setting_value.orEmpty() }.keys
 
-    Page("System settings", vm, onBack, onAdd = null, addLabel = "",
-        intro = "Every value is a whole number. The server checks each one's allowed range. Database and file backups stay on the website.",
-        empty = s != null && s.items.isNullOrEmpty(), loadingFirst = s == null && vm.loading) {
-        items(s?.items.orEmpty(), key = { it.setting_key }) { st ->
-            ClickCard({ vm.clearMessages(); editing = st.setting_key }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(st.label ?: st.setting_key, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                    Text(st.setting_value ?: "", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                }
-                st.description?.takeIf { it.isNotBlank() }?.let { Small(it) }
-            }
-        }
-        if (s != null) {
+    Column(Modifier.fillMaxSize().systemBarsPadding()) {
+        ScreenHeader("System Settings", onBack, subtitle = "Configure system-wide rules used throughout ReserveOSAS.")
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
+            modifier = Modifier.fillMaxSize().imePadding(),
+        ) {
+            vm.message?.let { m -> item { MessageBox(m, isError = false, onDismiss = vm::clearMessages) } }
+            vm.error?.let { e -> item { MessageBox(e, isError = true, onDismiss = vm::clearMessages) } }
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Data clean-up", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Small("Removes what the retention settings above say is old enough. It also runs by itself; use this to run it now.")
-                        OutlinedButton(onClick = { confirmCleanup = true }, enabled = vm.busy == null) {
-                            Text(if (vm.busy == "cleanup") "Cleaning up…" else "Run clean-up now")
+                Group("Activity types", "The types offered on the request form, which ones are multi-day, and whether each counts as Curricular or Non-Academic in Reports.") {
+                    LinkRow("Types shown on the request form", "Manage", onOpenTypes)
+                }
+            }
+            item {
+                Group("Venues", "The rooms and places of each campus, with their capacity. Requesters pick from this list (or choose Other), so clashing bookings of the same room are always caught.") {
+                    LinkRow("Venues shown on the request form", "Manage", onOpenVenues)
+                }
+            }
+            item {
+                val h = vm.holidays
+                Group("Calendar & holidays", "Philippine holidays from Google Calendar plus OSAS closed dates. Regular holidays and closed dates can't be booked; special non-working days show a warning.") {
+                    LinkRow(
+                        if (h?.enabled == false) "Holidays are turned off" else "Holidays are shown on the calendars",
+                        "Manage", onOpenHolidays,
+                        sub = h?.let { it.last_sync?.let { t -> "Last synced ${RequestFormat.timestamp(t).ifEmpty { t }}." } ?: "Not synced yet." },
+                    )
+                }
+            }
+            item {
+                Group("Notices & update log", "Post system updates, maintenance windows and office notices. They appear under Notifications > Updates & Notices with an unread count.") {
+                    LinkRow("Notices and release notes", "Manage", onOpenNotices)
+                }
+            }
+            item {
+                Group("Backup & maintenance", "Download a copy of everything before big changes, and keep it somewhere safe (it contains personal data). Restore the database with phpMyAdmin > Import.") {
+                    LinkRow("Database backup (.sql)", "Open website", { uri.openUri(Api.WEB_URL + "admin/settings") }, sub = "All requests, users, logs and settings. Downloads stay on the website.")
+                    LinkRow("Uploaded documents (.zip)", "Open website", { uri.openUri(Api.WEB_URL + "admin/settings") }, sub = "The attached PDFs. Keep it with the database backup of the same day.")
+                    LinkRow(
+                        "Clean up old data now", if (vm.busy == "cleanup") "Running…" else "Run now", { confirmCleanup = true },
+                        sub = "Runs the Data retention rules below right away (they also run once a day by themselves).", enabled = vm.busy == null,
+                    )
+                }
+            }
+            if (s == null) {
+                item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { if (vm.loading) CircularProgressIndicator() } }
+            } else {
+                groups.forEach { (title, desc, keys) ->
+                    val rows = keys.mapNotNull { byKey[it] }
+                    if (rows.isNotEmpty()) item(key = "group:$title") {
+                        Group(title, desc) {
+                            rows.forEach { st -> SettingRow(st, values[st.setting_key].orEmpty()) { values[st.setting_key] = it } }
                         }
+                    }
+                }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Note("Changes apply right away to new requests, uploads, QR codes and sign-in rules.")
+                        Button(
+                            onClick = { vm.saveSettings(changed.associateWith { values[it].orEmpty().trim() }) },
+                            enabled = vm.busy == null && changed.isNotEmpty() && changed.all { values[it].orEmpty().isNotBlank() },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(if (vm.busy == "save") "Saving…" else "Save Settings") }
                     }
                 }
             }
         }
     }
 
-    editing?.let { key ->
-        val st: AdminSetting? = s?.items?.firstOrNull { it.setting_key == key }
-        if (st != null) {
-            var value by rememberSaveable(key) { mutableStateOf(st.setting_value.orEmpty()) }
-            FormDialog(vm, st.label ?: key, value.isNotBlank(), onSave = { vm.saveSetting(key, value) { editing = null } }, onClose = { editing = null }) {
-                st.description?.takeIf { it.isNotBlank() }?.let { Small(it) }
-                OutlinedTextField(
-                    value, { v -> value = v.filter { it.isDigit() }.take(7) }, label = { Text("Value") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-    }
     if (confirmCleanup) {
         AlertDialog(
             onDismissRequest = { confirmCleanup = false },
-            title = { Text("Run the clean-up now?") },
-            text = { Text("Old data is deleted for good, following the retention settings. This can't be undone.") },
-            confirmButton = { TextButton(onClick = { confirmCleanup = false; vm.runCleanup() }) { Text("Run clean-up") } },
+            title = { Text("Clean up old data?") },
+            text = { Text("Old login attempts, used reset links, old read notifications, old QR scan logs and expired recycle-bin notifications will be deleted, using the limits under Data retention.") },
+            confirmButton = { TextButton(onClick = { confirmCleanup = false; vm.runCleanup() }) { Text("Clean up") } },
             dismissButton = { TextButton(onClick = { confirmCleanup = false }) { Text("Cancel") } },
         )
     }
+}
+
+/** One setting: label and description, the number field with its unit. */
+@Composable
+private fun SettingRow(st: AdminSetting, value: String, onChange: (String) -> Unit) {
+    val unit = unitFor(st.setting_key)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 4.dp)) {
+        Text(st.label ?: st.setting_key, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        st.description?.takeIf { it.isNotBlank() }?.let { Note(it) }
+        OutlinedTextField(
+            value, { v -> onChange(v.filter { it.isDigit() }.take(7)) }, singleLine = true,
+            suffix = { if (unit.isNotEmpty()) Text(unit) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** A settings row with a button on the right (.settings-row). */
+@Composable
+private fun LinkRow(label: String, button: String, onClick: () -> Unit, sub: String? = null, enabled: Boolean = true) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            sub?.let { Note(it) }
+        }
+        AdminBtn(button, enabled = enabled, onClick = onClick)
+    }
+}
+
+/** .settings-group: a card with a title, a muted description and its rows. */
+@Composable
+private fun Group(title: String, desc: String?, content: @Composable ColumnScope.() -> Unit) {
+    AdminCard {
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        desc?.let { Note(it) }
+        content()
+    }
+}
+
+/** .act-muted */
+@Composable
+private fun Note(text: String) {
+    Text(text, fontSize = 13.sp, color = MaterialTheme.webColors.muted)
 }
 
 // ============================== Audit log ==============================
