@@ -389,6 +389,8 @@ fun ReserveApp(
                         vm = reports,
                         campuses = review.options?.campuses.orEmpty(),   // Super Admin only; staff get none.
                         onBack = { nav.back() },
+                        // The website's "Monthly Summary | Audit Logs" tabs are for the Super Admin only.
+                        onOpenAuditLog = if (role == "osas_admin") ({ nav.replace(Destination.AuditLog) }) else null,
                         onOpenRequest = { nav.open(Destination.RequestDetail(it)) },
                     )
 

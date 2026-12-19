@@ -33,8 +33,24 @@ class ReportsViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var exporting by mutableStateOf<String?>(null)
         private set
-    /** Status group shown in the activity list; null = every status. */
+    /**
+     * The website's list filters (?status= / ?category= / ?type=). [statusFilter] is a status group
+     * key, or "all", "approved_all" (approved + rescheduled) or "decided"; null = no filter.
+     */
     var statusFilter by mutableStateOf<String?>(null)
+    var categoryFilter by mutableStateOf<String?>(null)
+    var typeFilter by mutableStateOf<String?>(null)
+
+    val filterActive: Boolean get() = statusFilter != null || categoryFilter != null || typeFilter != null
+
+    /** A number or card in the report was tapped: show just those requests (like the website's data-drill links). */
+    fun drill(status: String? = null, category: String? = null, type: String? = null) {
+        statusFilter = status
+        categoryFilter = category
+        typeFilter = type
+    }
+
+    fun clearFilters() = drill()
     private var job: Job? = null
     private var loadedKey: String? = null
 
@@ -67,7 +83,7 @@ class ReportsViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun changeMonth(m: YearMonth) {
         month = m
-        statusFilter = null
+        clearFilters()
         load()
     }
 
@@ -107,6 +123,6 @@ class ReportsViewModel(app: Application) : AndroidViewModel(app) {
     fun reset() {
         job?.cancel()
         month = YearMonth.now(); campusId = null; report = null; loading = false; error = null
-        exporting = null; statusFilter = null; loadedKey = null
+        exporting = null; clearFilters(); loadedKey = null
     }
 }
