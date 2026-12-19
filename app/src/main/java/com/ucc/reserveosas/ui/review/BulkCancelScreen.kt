@@ -52,7 +52,7 @@ fun BulkCancelScreen(vm: ReviewViewModel, onBack: () -> Unit) {
     val busy = vm.bulkLoading || vm.bulkCancelling
 
     Column(Modifier.fillMaxSize().systemBarsPadding()) {
-        ScreenHeader("Bulk cancel", onBack)
+        ScreenHeader("Bulk Cancel", onBack)
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
@@ -114,7 +114,7 @@ fun BulkCancelScreen(vm: ReviewViewModel, onBack: () -> Unit) {
                 }
                 vm.bulkItems.isEmpty() -> item {
                     Text(
-                        "No activities in this range can be cancelled.",
+                        "No active activities fall in this range.",
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.fillMaxWidth().padding(24.dp),
@@ -136,7 +136,7 @@ fun BulkCancelScreen(vm: ReviewViewModel, onBack: () -> Unit) {
                     items(vm.bulkItems, key = { it.id }) { b -> BulkRow(b, b.id in vm.bulkSelected, !busy) { vm.toggleBulk(b.id) } }
                     item {
                         BusyButton(
-                            text = if (vm.bulkCancelling) "Cancelling…" else "Cancel ${vm.bulkSelected.size} selected",
+                            text = if (vm.bulkCancelling) "Cancelling…" else "Cancel selected activities (${vm.bulkSelected.size})",
                             busy = vm.bulkCancelling,
                             enabled = !busy && vm.bulkSelected.isNotEmpty() && vm.options != null,
                             onClick = { confirm = true },
@@ -153,9 +153,9 @@ fun BulkCancelScreen(vm: ReviewViewModel, onBack: () -> Unit) {
             categories = vm.options?.cancel_categories.orEmpty(),
             onConfirm = { category, reason -> confirm = false; vm.bulkCancel(category, reason) },
             onDismiss = { confirm = false },
-            title = "Cancel ${vm.bulkSelected.size} activities?",
-            text = "Each requester is notified (in the app and by email) and the venues are freed. This can't be undone.",
-            confirmLabel = "Cancel them",
+            title = "Cancel ${vm.bulkSelected.size} ${if (vm.bulkSelected.size == 1) "activity" else "activities"}?",
+            text = "Each requester is notified by email, and each QR code will show \"Not Authorized\". This cannot be undone.",
+            confirmLabel = "Yes, cancel them",
         )
     }
 }
