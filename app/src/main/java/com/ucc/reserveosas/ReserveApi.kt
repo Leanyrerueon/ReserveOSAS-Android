@@ -3,6 +3,7 @@ package com.ucc.reserveosas
 import com.google.gson.Gson
 import com.google.gson.JsonParseException
 import com.ucc.reserveosas.model.ApiResult
+import com.ucc.reserveosas.model.Dashboard
 import com.ucc.reserveosas.model.ActionResult
 import com.ucc.reserveosas.model.CancelResult
 import com.ucc.reserveosas.model.ChangePasswordBody
@@ -87,6 +88,8 @@ import java.util.concurrent.TimeUnit
 interface ReserveApi {
     @POST("auth/login") suspend fun login(@Body body: LoginBody): Response<ApiResult<LoginData>>
     @POST("auth/logout") suspend fun logout(): Response<ApiResult<SignedOut>>
+    /** The website's Dashboard numbers (Phase 2b). [recentCampus]: Super Admin list filter. */
+    @GET("dashboard") suspend fun dashboard(@Query("recent_campus") recentCampus: Int? = null): Response<ApiResult<Dashboard>>
     @POST("auth/change-password") suspend fun changePassword(@Body body: ChangePasswordBody): Response<ApiResult<TokenData>>
     @GET("me") suspend fun me(): Response<ApiResult<User>>
 
@@ -96,7 +99,13 @@ interface ReserveApi {
         @Query("q") q: String?,
         @Query("page") page: Int,
         @Query("per_page") perPage: Int,
+        // Phase 2c: the website's stat tiles (group), dates and the Super Admin's campus filter.
+        @Query("group") group: String? = null,
+        @Query("date_from") dateFrom: String? = null,
+        @Query("date_to") dateTo: String? = null,
+        @Query("campus") campus: Int? = null,
     ): Response<ApiResult<RequestPage>>
+    @GET("requests/open") suspend fun openRequests(): Response<ApiResult<com.ucc.reserveosas.model.OpenRequests>>
     @GET("requests/show") suspend fun request(@Query("id") id: Int): Response<ApiResult<RequestDetail>>
     @GET("requests/show") suspend fun requestByRef(@Query("ref") ref: String): Response<ApiResult<RequestDetail>>
     @POST("requests/endorse") suspend fun endorse(@Body body: EndorseBody): Response<ApiResult<EndorseResult>>

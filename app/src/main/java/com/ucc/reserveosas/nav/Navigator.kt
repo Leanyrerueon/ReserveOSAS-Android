@@ -52,6 +52,16 @@ class Navigator : ViewModel() {
         if (stack.last() != destination) stack.add(destination)
     }
 
+    /**
+     * A page from the bottom tabs or the menu (Phase 2b): like the website, it starts fresh, on top
+     * of Home only, so Back from it returns Home.
+     */
+    fun openRoot(destination: Destination) {
+        stack.clear()
+        stack.add(Destination.Home)
+        if (destination != Destination.Home) stack.add(destination)
+    }
+
     /** Replaces the current screen (e.g. the filled-in form by the new request's details). */
     fun replace(destination: Destination) {
         if (stack.size <= 1) stack.add(destination) else stack[stack.lastIndex] = destination

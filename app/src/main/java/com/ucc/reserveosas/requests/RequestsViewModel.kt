@@ -20,6 +20,8 @@ import com.ucc.reserveosas.model.VerifyDocumentBody
 import com.ucc.reserveosas.model.RequestDetail
 import com.ucc.reserveosas.model.RequestDocument
 import com.ucc.reserveosas.model.RequestSummary
+import com.ucc.reserveosas.model.OpenRequests
+import com.ucc.reserveosas.model.RequestStats
 import com.ucc.reserveosas.newrequest.PdfPicker
 import com.ucc.reserveosas.newrequest.PickedPdf
 import okhttp3.MediaType.Companion.toMediaType
@@ -56,6 +58,21 @@ class RequestsViewModel(app: Application) : AndroidViewModel(app) {
     var listError by mutableStateOf<String?>(null)
         private set
 
+    // Phase 2c: the website's list filters and stat tiles.
+    /** The stat tile picked ("upcoming", "pending", "signing", "approved"); null = all. Replaces [status]. */
+    var group by mutableStateOf<String?>(null)
+        private set
+    var dateFrom by mutableStateOf<String?>(null)
+        private set
+    var dateTo by mutableStateOf<String?>(null)
+        private set
+    /** Super Admin only. */
+    var campus by mutableStateOf<Int?>(null)
+        private set
+    var stats by mutableStateOf<RequestStats?>(null)
+        private set
+    val hasFilters: Boolean get() = query.isNotBlank() || status != null || dateFrom != null || dateTo != null || campus != null
+
     private var page = 0
     private var totalPages = 1
     private var loaded = false
@@ -82,9 +99,10 @@ class RequestsViewModel(app: Application) : AndroidViewModel(app) {
         listJob = viewModelScope.launch {
             if (pull) refreshing = true else loading = true
             listError = null
-            when (val r = apiCall { requests(status, query.trim().ifEmpty { null }, 1, PER_PAGE) }) {
+            when (val r = apiCall { requests(status, query.trim().ifEmpty { null }, 1, PER_PAGE, group, dateFrom, dateTo, campus) }) {
                 is Outcome.Ok -> {
                     items = r.data.items.orEmpty()
+                    stats = r.data.stats
                     page = r.data.page
                     totalPages = r.data.total_pages
                     total = r.data.total
@@ -101,7 +119,7 @@ class RequestsViewModel(app: Application) : AndroidViewModel(app) {
         if (loading || loadingMore || refreshing || !hasMore || listError != null) return
         loadingMore = true
         listJob = viewModelScope.launch {
-            when (val r = apiCall { requests(status, query.trim().ifEmpty { null }, page + 1, PER_PAGE) }) {
+            when (val r = apiCall { requests(status, query.trim().ifEmpty { null }, page + 1, PER_PAGE, group, dateFrom, dateTo, campus) }) {
                 is Outcome.Ok -> {
                     val seen = items.map { it.id }.toSet()
                     items = items + r.data.items.orEmpty().filter { it.id !in seen }
@@ -118,7 +136,100 @@ class RequestsViewModel(app: Application) : AndroidViewModel(app) {
     fun setStatusFilter(value: String?) {
         if (value == status) return
         status = value
+        group = null   // A status replaces the tile, as on the website.
         reload()
+    }
+
+    /** A stat tile: filters by group (null = all). The website's tiles replace the Status choice. */
+    fun filterByGroup(value: String?) {
+        group = value
+        if (value != null) status = null
+        reload()
+    }
+
+    fun filterByDates(from: String?, to: String?) {
+        dateFrom = from
+        dateTo = to
+        reload()
+    }
+
+    fun filterByCampus(value: String?) {
+        campus = value?.toIntOrNull()
+        reload()
+    }
+
+    /** The website's Reset button. */
+    fun resetFilters() {
+        query = ""; status = null; group = null; dateFrom = null; dateTo = null; campus = null
+        reload()
+    }
+
+    // ---------- My Requests "Open requests" tab (Phase 2c) ----------
+    var open by mutableStateOf<OpenRequests?>(null)
+        private set
+    var openLoading by mutableStateOf(false)
+        private set
+    var openError by mutableStateOf<String?>(null)
+        private set
+    /** Result of a Cancel / Withdraw on the list. */
+    var listMessage by mutableStateOf<String?>(null)
+        private set
+    var listActionError by mutableStateOf<String?>(null)
+        private set
+    /** The row being cancelled or withdrawn ("cancel:<id>" / "withdraw:<id>"), for its spinner. */
+    var listBusy by mutableStateOf<String?>(null)
+        private set
+
+    fun loadOpen() {
+        if (openLoading) return
+        openLoading = true
+        viewModelScope.launch {
+            when (val r = apiCall { openRequests() }) {
+                is Outcome.Ok -> { open = r.data; openError = null }
+                is Outcome.Fail -> openError = r.message
+            }
+            openLoading = false
+        }
+    }
+
+    fun clearListMessages() {
+        listMessage = null
+        listActionError = null
+    }
+
+    /** Cancel from the list (the website's Cancel button on My Requests). */
+    fun cancelFromList(requestId: Int) {
+        if (listBusy != null) return
+        listBusy = "cancel:$requestId"
+        clearListMessages()
+        viewModelScope.launch {
+            when (val r = apiCall { cancelRequest(IdBody(requestId)) }) {
+                is Outcome.Ok -> listMessage = "The request was cancelled." +
+                    if (r.data.closed_pending_reschedule == true) " Its pending reschedule request was closed too." else ""
+                is Outcome.Fail -> listActionError = r.message
+            }
+            listBusy = null
+            stale = true
+            if (detailId == requestId) detail = null   // Its details changed: load them again when opened.
+            loadOpen()
+        }
+    }
+
+    /** Withdraw a pending reschedule request from the list; the activity keeps its schedule. */
+    fun withdrawFromList(requestId: Int, rescheduleId: Int) {
+        if (listBusy != null) return
+        listBusy = "withdraw:$rescheduleId"
+        clearListMessages()
+        viewModelScope.launch {
+            when (val r = apiCall { withdrawReschedule(IdBody(rescheduleId)) }) {
+                is Outcome.Ok -> listMessage = "Your reschedule request was withdrawn. The activity keeps its current schedule."
+                is Outcome.Fail -> listActionError = r.message
+            }
+            listBusy = null
+            stale = true
+            if (detailId == requestId) detail = null
+            loadOpen()
+        }
     }
 
     /** Search as the user types, 400 ms after the last key. */
@@ -446,6 +557,8 @@ class RequestsViewModel(app: Application) : AndroidViewModel(app) {
     fun reset() {
         listJob?.cancel(); searchJob?.cancel(); detailJob?.cancel()
         items = emptyList(); query = ""; status = null; total = 0
+        group = null; dateFrom = null; dateTo = null; campus = null; stats = null
+        open = null; openLoading = false; openError = null; listMessage = null; listActionError = null; listBusy = null
         loading = false; refreshing = false; loadingMore = false; listError = null
         page = 0; totalPages = 1; loaded = false; stale = false
         detailId = null; detail = null; detailLoading = false; detailRefreshing = false; detailError = null

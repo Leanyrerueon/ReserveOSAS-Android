@@ -10,6 +10,9 @@ import com.ucc.reserveosas.apiCall
 import com.ucc.reserveosas.model.BulkCancelBody
 import com.ucc.reserveosas.model.BulkItem
 import com.ucc.reserveosas.model.BulkSkipped
+import com.ucc.reserveosas.model.DecideBody
+import com.ucc.reserveosas.model.ReasonBody
+import com.ucc.reserveosas.model.RequestIdBody
 import com.ucc.reserveosas.model.PendingReschedule
 import com.ucc.reserveosas.model.QueueCounts
 import com.ucc.reserveosas.model.QueueItem
@@ -164,6 +167,45 @@ class ReviewViewModel : ViewModel() {
     fun clearMessages() {
         error = null
         message = null
+    }
+
+    // ---------- The website's row buttons (Phase 2f) ----------
+    /** The request a row button is working on, for its spinner. */
+    var actingId by mutableStateOf<Int?>(null)
+        private set
+
+    fun preApprove(id: Int) = act(id, "The request was pre-approved.") { apiCall { decide(DecideBody(id, "pre_approved")) } }
+
+    fun reject(id: Int, reason: String, details: String) = act(id, "The request was declined.") {
+        apiCall { decide(DecideBody(id, "declined", reason, details.trim().ifEmpty { null })) }
+    }
+
+    fun markSigned(id: Int) = act(id, "The signed form was accepted. The activity is approved.") { apiCall { acceptScan(RequestIdBody(id)) } }
+
+    fun returnScan(id: Int, reason: String, details: String) = act(id, "The scan was returned to the requester.") {
+        apiCall { returnScan(ReasonBody(id, reason, details.trim().ifEmpty { null })) }
+    }
+
+    fun revoke(id: Int, reason: String, details: String) = act(id, "The pre-approval was revoked.") {
+        apiCall { revoke(ReasonBody(id, reason, details.trim().ifEmpty { null })) }
+    }
+
+    private fun act(id: Int, done: String, call: suspend () -> Outcome<com.ucc.reserveosas.model.MessageResult>) {
+        if (actingId != null) return
+        actingId = id
+        error = null
+        message = null
+        viewModelScope.launch {
+            when (val r = call()) {
+                is Outcome.Ok -> {
+                    message = r.data.message ?: done
+                    items = items.filterNot { it.id == id }
+                }
+                is Outcome.Fail -> error = r.message
+            }
+            actingId = null
+            reload()
+        }
     }
 
     // ---------- Bulk cancel (screen 7b) ----------

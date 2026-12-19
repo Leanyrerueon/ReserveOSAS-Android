@@ -179,16 +179,58 @@ To avoid it, run git from Android Studio's terminal, or don't keep this folder o
 | 9 | Calendar, profile | everyone | `calendar/events`, `profile/*` | done (tested on a phone) |
 | 10 | Push notifications (FCM) | everyone | `devices/register`, `devices/unregister` | done (tested on a phone) |
 
-## Phase 2 (after the screens): match the website's mobile layout  **(next)**
+## Phase 2 (after the screens): match the website's mobile layout  **(in progress)**
 
 Make each Android screen look and flow like the website's mobile view (same sections, order, labels,
-colours and badges), screen by screen, using the website on a phone-width browser as the reference.
-Items already known:
+colours and badges), screen by screen. Reference: the website's own files (no screenshots), mainly
+`public/assets/css/mobile.css` (phone layout below 768px), `theme.css`, `components.css` and
+`views/layouts/sidebar-header.php` (top bar, drawer, bottom tab bar).
 
-- New Request and Reschedule date pickers: grey out holidays and closed dates like the website
-  does (today only the 14/30-day lead time and the furthest month are greyed; the server still
-  refuses a holiday with a message). Data: `GET calendar/events`, already read by `CalendarViewModel`
-  (holidays by date with `blocking`); the picker needs every month in its range, so load them once per form.
+| Step | What | Status |
+| --- | --- | --- |
+| 2a | Shared look: website colours (light and dark), Inter font, website icons, buttons, cards, badges, alerts, page heading | done |
+| 2b | App shell like the website on phones: green top bar, bottom tab bar, slide-out menu (with the Light/Dark switch and Log out); sign-in like the website's login card; Home = the website's Dashboard (new API `GET dashboard`) | done |
+| 2c | Requests list like the website: requesters get My Requests with "Open requests" (drafts, pending, active, reschedule) and "All requests" tabs; advisers and OSAS the Activities list (stat tiles, search, status/date/campus filters, date-leaf rows). Request details like the website's page: hero, Details card, Attachments checklist, request form and signed form, Timeline, QR verification. New API `GET requests/open`; `GET requests` gained `group`, `campus` and `stats`; `requests/show` more Details fields and `requirements` | done |
+| 2d | New Request in the website's phone order (calendar date picker, attachments, details, off-campus card, "Review your request" dialog); Reschedule form the same way ("Pick a New Date", "Reschedule Details", review dialog). Date pickers show bookings and holidays and block regular holidays and closed dates (`ui/calendar/DatePickerCalendar.kt`, data from `calendar/CalendarSource.kt`) | done |
+| 2e | Notifications as the website's one page with tabs (Notifications, Updates & Notices, Recycle bin; All/Unread and type chips); Activity Schedule calendar like the website's widget (shared day cells with the date picker, holiday legend, day panel); My Profile with the summary card and the "Account settings" card | done |
+| 2f | OSAS pages, in three parts. **2f-1** Manage Requests like the website (Activity Requests / Reschedule Requests tabs, For review / Awaiting signatures, filters, table rows as cards with Pre-approve, Reject, Documents not ready, Mark as signed, Return scan, Revoke; Bulk Cancel wording): done. **2f-2** Reports like the website (Monthly Summary / Audit Logs tabs for the Super Admin, month and campus fields, Export CSV, letterhead, four headline cards, Most requested activity types chart with Combo / Line / Bar, Curricular vs Non-Academic, Activities for the month with Status / Category / Activity type filters, Requests by status with "Show N more statuses"; every number filters the list): done. Print stays on the website. **2f-3** Super Admin pages, in three parts: **3a** User Management (toolbar, pager, cards with Edit / Reset Password / Deactivate, the Add/Edit User form) and Audit Logs (as a Reports tab, filters, pager, entry cards), with the shared admin card pieces in `ui/admin/AdminParts.kt`: done. **3b** Manage Campuses (green cover cards), Manage Organizations (type / adviser / status filters), Venues and Activity Types (table rows as cards with Order, Requests, Shown/Hidden), website dialogs and confirm wording: written. The API's catalog lists have no Users / Members / Activity requests counts, so those card rows are left out (Manage Organizations stays out of the menu, as on the website). **3c** Calendar & Holidays (Holiday source, Add a date, Holidays in <year> with the type picker and Show / Hide / Remove), Notices & Update Log (form on top, All notices cards), System Settings (link cards, Backup & maintenance, grouped number fields with units and one Save Settings; backups stay on the website): done | done |
+| 2g | `docs/MOBILE_VIEW.md`: a compiled description of every website page's mobile view (layout, sections, labels) and the matching app screen, for future reference | written |
+
+### To do (after Phase 2)
+
+- **Feedback button (website and app):** a button that opens a Google Form where users report
+  improvements, their experience, and bugs. Needed first: the form's link (from the team).
+  Website: a link in the menu or footer for every role. App: the same link, opened in the browser.
+
+**Reference:** [`docs/MOBILE_VIEW.md`](docs/MOBILE_VIEW.md) describes every website page's phone
+layout and the app screen that matches it. Update it whenever a page changes on either side.
+
+How 2a works (keep using it):
+- Colours: `ui/theme/Color.kt` and `Theme.kt` hold the website's palette; website colours with no
+  Material slot (top bar, muted text, borders, danger) are `MaterialTheme.webColors.*`.
+- Font: Inter, one variable font file `app/src/main/res/font/inter_variable.ttf` (Google Fonts, OFL).
+- Icons: `ui/components/AppIcons.kt` holds the website's own SVG icons (`Icon(AppIcons.Bell, …)`).
+- Buttons and cards: screens import `Button`, `OutlinedButton`, `DangerButton` and `Card` from
+  `ui.components` (`WebStyle.kt`), not from `androidx.compose.material3`.
+- Badges: `Tone` / `Badge` in `ui/requests/RequestFormat.kt` use the website's `.badge-*` colours.
+
+How 2b works:
+- `ui/shell/AppShell.kt` draws the top bar, tab bar and menu around every signed-in screen.
+  The menu items and tabs per role are in `ui/home/HomeMenu.kt` (`AppMenu`), copied from
+  `$workspaceMenu`, `$supportMenu` and `$mobileTabs` in the website's `sidebar-header.php`;
+  app-only pages (drafts, QR scanner, holidays, audit log...) are under "More".
+- Tabs and menu items call `Navigator.openRoot()` (Home + that page). Those pages have no back
+  arrow (`LocalShowBack`), like the website; screens opened from them keep it.
+- Not in the app yet (website menu items): History, User Guide, and the adviser's separate
+  "Activities" list (the app's My Requests already includes requests that name the adviser).
+
+How 2d works:
+- `AvailabilityCalendar` is the website's calendar picker (calendar.js "dots" mode with
+  blockHolidays): dots for bookings, tinted holidays, closed days hatched and not pickable, days
+  outside the lead time and the furthest month greyed. `CalendarDateField` opens it in a dialog
+  (end dates, reschedule end dates). Months are kept 5 minutes in `CalendarSource`.
+- Form pieces shared by the forms: `ui/components/FormPanel.kt` (`FormPanel`, `LabeledField`,
+  `FormHint`, `TimeRangeSummary`).
 
 ## Team workflow
 

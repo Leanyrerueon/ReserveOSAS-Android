@@ -108,7 +108,7 @@ class SystemAdminViewModel : ViewModel() {
 
     /** Adds a closed date (or a range of dates) by hand. */
     fun addHoliday(date: String, endDate: String?, name: String, type: String, onDone: () -> Unit) = change(
-        "save", "holidays/add",
+        "add", "holidays/add",
         mapOf(
             "holiday_date" to date, "name" to name.trim(), "holiday_type" to type,
             "is_range" to (endDate != null), "holiday_end_date" to endDate,
@@ -151,6 +151,12 @@ class SystemAdminViewModel : ViewModel() {
     fun saveSetting(key: String, value: String, onDone: () -> Unit) =
         change("save", "settings", mapOf("settings" to mapOf(key to value.trim())), onDone, ::loadSettings)
 
+    /** The website's "Save Settings": every changed value in one go ([values]: key → new value). */
+    fun saveSettings(values: Map<String, String>) {
+        if (values.isEmpty()) return
+        change("save", "settings", mapOf("settings" to values), reload = ::loadSettings)
+    }
+
     /** Runs the data clean-up now (old drafts, notifications in the bin, logs… per the retention settings). */
     fun runCleanup() = change("cleanup", "retention/run", emptyMap(), reload = ::loadSettings)
 
@@ -171,8 +177,11 @@ class SystemAdminViewModel : ViewModel() {
         private set
     var auditLoadingMore by mutableStateOf(false)
         private set
-    private var auditPage = 0
-    private var auditTotalPages = 1
+    /** The website's pager: [auditPage] of [auditTotalPages]. */
+    var auditPage by mutableStateOf(0)
+        private set
+    var auditTotalPages by mutableStateOf(1)
+        private set
     private var auditLoaded = false
     private var auditJob: Job? = null
     private var searchJob: Job? = null
@@ -181,6 +190,31 @@ class SystemAdminViewModel : ViewModel() {
 
     fun openAudit() {
         if (!auditLoaded) reloadAudit()
+    }
+
+    /** Shows page [p] of the audit log (the website's ‹ Prev 1 2 3 Next ›). */
+    fun auditGoTo(p: Int) {
+        auditJob?.cancel()
+        auditJob = viewModelScope.launch {
+            loading = true
+            when (val r = fetchAudit(p)) {
+                is Outcome.Ok -> {
+                    auditItems = r.data.items.orEmpty()
+                    auditPage = r.data.page
+                    auditTotalPages = r.data.total_pages
+                    auditTotal = r.data.total
+                }
+                is Outcome.Fail -> error = r.message
+            }
+            loading = false
+        }
+    }
+
+    val auditFiltersOn: Boolean get() = auditQuery.isNotBlank() || auditAction != null || auditFrom.isNotEmpty() || auditTo.isNotEmpty()
+
+    fun resetAuditFilters() {
+        auditQuery = ""; auditAction = null; auditFrom = ""; auditTo = ""
+        reloadAudit()
     }
 
     fun reloadAudit() {

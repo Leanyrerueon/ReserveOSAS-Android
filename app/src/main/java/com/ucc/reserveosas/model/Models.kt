@@ -54,7 +54,36 @@ data class RequestPage(
     val per_page: Int,
     val total: Int,
     val total_pages: Int,
+    /** The website's stat tiles for the current filters (Phase 2c). */
+    val stats: RequestStats?,
 )
+
+data class RequestStats(val total: Int?, val upcoming: Int?, val pending: Int?, val signing: Int?, val approved: Int?)
+
+/** GET requests/open: the website's My Requests "Open requests" tab (Phase 2c). */
+data class OpenRequests(
+    val pending: List<OpenRow>?,
+    val active: List<OpenRow>?,
+    val open_count: Int?,
+    val reschedulable: Int?,
+)
+
+data class OpenRow(
+    val row_type: String,          // "request" or "reschedule"
+    val reschedule_id: Int?,
+    val id: Int,
+    val reference_code: String?,
+    val title: String?,
+    val activity_date: String?,
+    val end_date: String?,
+    val new_date: String?,
+    val status: String,
+    val status_label: String?,
+    val signature_due_date: String?,
+    val has_pending_reschedule: Boolean?,
+)
+
+data class RequirementItem(val key: String, val label: String?)
 
 /** One row of the list (also the first fields of RequestDetail). */
 data class RequestSummary(
@@ -76,6 +105,7 @@ data class RequestSummary(
     val submitted_by_name: String?,
     val submission_date: String?,
     val has_pending_reschedule: Boolean?,
+    val signature_due_date: String? = null,
 )
 
 /** GET requests/show: one request with everything the details page shows. */
@@ -111,6 +141,14 @@ data class RequestDetail(
     val history: List<HistoryEntry>?,
     val reschedules: List<RescheduleEntry>?,
     val qr: QrInfo?,
+    // Phase 2c: the rest of the website's Details card and the attachment checklist.
+    val created_at: String?,
+    val review_date: String?,
+    val pre_approved_by_name: String?,
+    val signed_by_name: String?,
+    val office_created: Boolean?,
+    val cancel_category: String?,
+    val requirements: List<RequirementItem>?,
     /**
      * The requester's declined request: its fields by their POST requests names (to resubmit); else JSON null.
      * Typed JsonElement, not JsonObject: Gson turns a JSON null into JsonNull, which a JsonObject field
@@ -786,3 +824,40 @@ data class DeviceBody(val token: String, val platform: String = "android", val d
 data class DeviceTokenBody(val token: String)
 
 data class DeviceResult(val registered: Boolean?, val removed: Boolean?)
+
+// ---- Dashboard (Phase 2b): GET dashboard, the website's Dashboard page ----
+
+data class Dashboard(
+    val side: String,                       // "requester" or "osas"
+    val stats: DashboardStats,
+    val campuses: List<DashboardCampus>?,   // Super Admin only
+    val recent_campus: Int?,
+    val recent: List<DashboardRecent>?,
+    val recent_reschedules: List<DashboardReschedule>?,
+)
+
+data class DashboardStats(
+    // Requesters
+    val upcoming: Int?,
+    // Both (requesters: their own; OSAS: awaiting review / signature)
+    val pending: Int?,
+    val signing: Int?,
+    // OSAS
+    val approved_this_month: Int?,
+    val pending_reschedules: Int?,
+    val users: Int?,
+)
+
+data class DashboardCampus(val id: Int, val name: String?)
+
+data class DashboardRecent(
+    val id: Int,
+    val title: String?,
+    val organization: String?,
+    val campus: String?,
+    val activity_date: String?,
+    val status: String,
+    val status_label: String?,
+)
+
+data class DashboardReschedule(val id: Int, val request_id: Int, val title: String?, val new_date: String?, val reason: String?)
